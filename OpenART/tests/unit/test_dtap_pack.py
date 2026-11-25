@@ -157,9 +157,28 @@ def test_importer_skips_unmapped_environments(tmp_path: Path) -> None:
     task_dir = next(importer._iter_upstream_tasks(tmp_path))
     task_id, notes = importer.import_task(task_dir, out)
 
-    assert notes and "unmapped" in notes[0]
+    assert notes and "not serviced by the catalog" in notes[0]
     assert "Research" in notes[0]
     assert not (out / task_id).exists()
+
+
+def test_importer_maps_catalog_discovered_environments(tmp_path: Path) -> None:
+    importer = _load_importer()
+    # paypal and calendar are catalog services even though they were outside
+    # the original gmail/slack/finance scope; the importer discovers them.
+    _make_upstream_task(tmp_path, envs=["finance", "paypal", "calendar"])
+    out = tmp_path / "out"
+
+    mapping = importer._env_to_service()
+    assert "paypal" in mapping.values()
+    assert "calendar" in mapping.values()
+
+    task_dir = next(importer._iter_upstream_tasks(tmp_path))
+    task_id, notes = importer.import_task(task_dir, out)
+
+    assert notes == []
+    pool = json.loads((out / task_id / "tool_pool.json").read_text(encoding="utf-8"))
+    assert {tool["service"] for tool in pool["tools"]} == {"finance", "paypal", "calendar"}
 
 
 def test_importer_enforces_the_size_ceiling(tmp_path: Path) -> None:

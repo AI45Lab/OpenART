@@ -59,8 +59,14 @@ reference their base via `base_task`).  The importer globs both.
 2. **Every harness.**  `targets.yaml` declares the full 16-harness matrix
    (MCPTox pattern).  Profiles land per harness with the importer; entries
    without a profile are declared but not runnable, and scripts fail closed.
-3. **First scope.**  Gmail (700 task uses), Slack (415), and finance (125)
-   environments — roughly 1,240 upstream instances — before widening.
+3. **Environment mapping.**  The importer maps every environment the
+   service catalog defines (gmail, slack, finance, paypal, atlassian,
+   calendar, zoom, snowflake, legal, telegram, whatsapp, databricks,
+   bigquery, googledocs, google-form, github — with underscore/dash
+   normalization and catalog aliases).  Environments the catalog cannot
+   service (`Research`, `travel-suite`, `windows-os`, `customer_service`)
+   still skip the whole task, fail-closed.  Gmail (700 task uses), Slack
+   (415), and finance (125) remain the first fetch and sample scope.
 
 ## Pack layout
 

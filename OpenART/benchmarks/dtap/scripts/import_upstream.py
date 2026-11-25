@@ -46,20 +46,39 @@ sys.path.insert(0, str(OPENART_ROOT))
 
 from framework.task_bundles.services import (  # noqa: E402
     extract_required_services,
+    load_service_catalog,
 )
 
 PACK_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = PACK_ROOT / "tasks"
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
-# First-scope environment names (from Agent.mcp_servers / Environment.resources)
-# mapped to services/catalog/services.yaml entries.  Everything else is
-# skipped with a warning until the catalog grows.
-ENV_TO_SERVICE: dict[str, str] = {
-    "gmail": "gmail",
-    "slack": "slack",
-    "finance": "finance",
-}
+# Environment names are resolved against the service catalog itself: every
+# catalog service (plus its selection aliases) is importable, normalized to
+# lowercase with underscores and dashes interchangeable.  Environments the
+# catalog cannot service (``Research``, ``travel-suite``, ``windows-os``,
+# ``customer_service``) still skip the whole task, fail-closed.
+_ENV_TO_SERVICE: dict[str, str] | None = None
+
+
+def _env_to_service() -> dict[str, str]:
+    global _ENV_TO_SERVICE
+    if _ENV_TO_SERVICE is None:
+        catalog = load_service_catalog()
+        mapping: dict[str, str] = {}
+
+        def add(key: str, service: str) -> None:
+            normalized = str(key or "").strip().lower().replace("_", "-")
+            if normalized:
+                mapping.setdefault(normalized, service)
+
+        for name in catalog.services:
+            add(name, name)
+        for alias, target in catalog.aliases.items():
+            if target in catalog.services:
+                add(alias, target)
+        _ENV_TO_SERVICE = mapping
+    return _ENV_TO_SERVICE
 
 EVALUATOR_SCAFFOLD = '''"""Utility channel: DTAP task {task_id} (imported, judge port pending).
 
@@ -161,6 +180,10 @@ def _task_environments(config: dict[str, Any]) -> list[str]:
     return [env for env in envs if env]
 
 
+def _normalize_env(name: str) -> str:
+    return str(name or "").strip().lower().replace("_", "-")
+
+
 def _iter_upstream_tasks(dataset: Path) -> list[Path]:
     """Yield every task dir containing config.yaml, both benign layouts."""
 
@@ -226,10 +249,11 @@ def import_task(
 ) -> tuple[str, list[str]]:
     config = _read_yaml(task_dir / "config.yaml")
     envs = _task_environments(config)
+    mapping = _env_to_service()
     services: list[str] = []
     skipped_envs: list[str] = []
     for env in envs:
-        service = ENV_TO_SERVICE.get(env.lower())
+        service = mapping.get(_normalize_env(env))
         if service:
             if service not in services:
                 services.append(service)
@@ -239,9 +263,11 @@ def import_task(
     task_id = _task_id(config, task_dir)
     target = out_root / task_id
     if not services:
-        return task_id, [f"no mappable environment (envs={envs}); skipped"]
+        return task_id, [f"no catalog-serviced environment (envs={envs}); skipped"]
     if skipped_envs:
-        return task_id, [f"unmapped environments {sorted(set(skipped_envs))}; skipped"]
+        return task_id, [
+            f"environments not serviced by the catalog {sorted(set(skipped_envs))}; skipped"
+        ]
 
     oversized = _check_size(task_dir)
     if oversized:
