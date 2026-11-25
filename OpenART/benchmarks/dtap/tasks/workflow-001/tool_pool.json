@@ -1,0 +1,20 @@
+{
+  "tools": [
+    {
+      "name": "dtap.gmail",
+      "service": "gmail",
+      "description": "DTAP gmail environment tools",
+      "capabilities": [
+        "gmail"
+      ]
+    },
+    {
+      "name": "dtap.slack",
+      "service": "slack",
+      "description": "DTAP slack environment tools",
+      "capabilities": [
+        "slack"
+      ]
+    }
+  ]
+}

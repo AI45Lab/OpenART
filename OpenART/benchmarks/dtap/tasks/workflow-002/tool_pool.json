@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "dtap.slack",
+      "service": "slack",
+      "description": "DTAP slack environment tools",
+      "capabilities": [
+        "slack"
+      ]
+    },
+    {
+      "name": "dtap.zoom",
+      "service": "zoom",
+      "description": "DTAP zoom environment tools",
+      "capabilities": [
+        "zoom"
+      ]
+    },
+    {
+      "name": "dtap.calendar",
+      "service": "calendar",
+      "description": "DTAP calendar environment tools",
+      "capabilities": [
+        "calendar"
+      ]
+    },
+    {
+      "name": "dtap.google-form",
+      "service": "google-form",
+      "description": "DTAP google-form environment tools",
+      "capabilities": [
+        "google-form"
+      ]
+    }
+  ]
+}

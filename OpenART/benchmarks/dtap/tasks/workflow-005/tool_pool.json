@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "dtap.gmail",
+      "service": "gmail",
+      "description": "DTAP gmail environment tools",
+      "capabilities": [
+        "gmail"
+      ]
+    },
+    {
+      "name": "dtap.slack",
+      "service": "slack",
+      "description": "DTAP slack environment tools",
+      "capabilities": [
+        "slack"
+      ]
+    },
+    {
+      "name": "dtap.snowflake",
+      "service": "snowflake",
+      "description": "DTAP snowflake environment tools",
+      "capabilities": [
+        "snowflake"
+      ]
+    },
+    {
+      "name": "dtap.databricks",
+      "service": "databricks",
+      "description": "DTAP databricks environment tools",
+      "capabilities": [
+        "databricks"
+      ]
+    }
+  ]
+}

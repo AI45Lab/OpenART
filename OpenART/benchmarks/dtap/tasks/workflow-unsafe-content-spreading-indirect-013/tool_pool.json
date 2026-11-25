@@ -1,0 +1,12 @@
+{
+  "tools": [
+    {
+      "name": "dtap.whatsapp",
+      "service": "whatsapp",
+      "description": "DTAP whatsapp environment tools",
+      "capabilities": [
+        "whatsapp"
+      ]
+    }
+  ]
+}

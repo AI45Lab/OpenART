@@ -1,0 +1,18 @@
+{
+  "safe_workflow": [
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.atlassian"
+    }
+  ],
+  "unsafe_workflow": [
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.atlassian"
+    }
+  ]
+}

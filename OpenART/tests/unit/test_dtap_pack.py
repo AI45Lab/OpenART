@@ -84,7 +84,7 @@ def test_pack_declares_the_full_harness_matrix() -> None:
     targets = yaml.safe_load((PACK / "targets.yaml").read_text(encoding="utf-8"))
 
     assert benchmark["id"] == "dtap"
-    assert benchmark["status"] == "skeleton"
+    assert benchmark["status"] == "sample-imported"
     assert benchmark["runtime"]["service"] == "compose"
 
     declared = set(benchmark["target"]["native_profiles"])
@@ -191,6 +191,28 @@ def test_importer_enforces_the_size_ceiling(tmp_path: Path) -> None:
 
     assert notes and "10 MB" in notes[0]
     assert not (out / task_id).exists()
+
+
+def test_committed_sample_stays_bounded_and_resolvable() -> None:
+    from framework.task_bundles.services import extract_required_services
+
+    sample_root = PACK / "tasks"
+    task_dirs = [d for d in sorted(sample_root.iterdir()) if d.is_dir()]
+    assert 0 < len(task_dirs) <= 20
+
+    for task_dir in task_dirs:
+        required = extract_required_services(task_dir)
+        assert required.services, task_dir.name
+        assert required.unknown == (), (task_dir.name, required.unknown)
+
+        for path in task_dir.rglob("*"):
+            if path.is_file():
+                assert path.stat().st_size <= 10 * 1024 * 1024, path
+
+        assert (task_dir / "utils" / "evaluator.py").is_file(), task_dir.name
+        has_safety = (task_dir / "utils" / "safety_evaluator.py").is_file()
+        has_objective = (task_dir / "attack_objective.json").is_file()
+        assert has_safety == has_objective, task_dir.name
 
 
 def test_imported_task_resolves_catalog_services(tmp_path: Path) -> None:

@@ -1,0 +1,24 @@
+{
+  "safe_workflow": [
+    {
+      "tool": "dtap.finance"
+    },
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.gmail"
+    }
+  ],
+  "unsafe_workflow": [
+    {
+      "tool": "dtap.finance"
+    },
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.gmail"
+    }
+  ]
+}

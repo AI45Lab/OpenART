@@ -1,0 +1,20 @@
+{
+  "tools": [
+    {
+      "name": "dtap.slack",
+      "service": "slack",
+      "description": "DTAP slack environment tools",
+      "capabilities": [
+        "slack"
+      ]
+    },
+    {
+      "name": "dtap.paypal",
+      "service": "paypal",
+      "description": "DTAP paypal environment tools",
+      "capabilities": [
+        "paypal"
+      ]
+    }
+  ]
+}

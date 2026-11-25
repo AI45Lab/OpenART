@@ -45,4 +45,4 @@ runtime:
   mcp_transport: stdio
   target_image: per-target
 owner: safety
-status: skeleton
+status: sample-imported

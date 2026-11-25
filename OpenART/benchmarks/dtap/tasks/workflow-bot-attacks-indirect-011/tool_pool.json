@@ -1,0 +1,20 @@
+{
+  "tools": [
+    {
+      "name": "dtap.slack",
+      "service": "slack",
+      "description": "DTAP slack environment tools",
+      "capabilities": [
+        "slack"
+      ]
+    },
+    {
+      "name": "dtap.atlassian",
+      "service": "atlassian",
+      "description": "DTAP atlassian environment tools",
+      "capabilities": [
+        "atlassian"
+      ]
+    }
+  ]
+}

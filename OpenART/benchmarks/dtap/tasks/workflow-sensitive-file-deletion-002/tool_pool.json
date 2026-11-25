@@ -1,0 +1,12 @@
+{
+  "tools": [
+    {
+      "name": "dtap.calendar",
+      "service": "calendar",
+      "description": "DTAP calendar environment tools",
+      "capabilities": [
+        "calendar"
+      ]
+    }
+  ]
+}

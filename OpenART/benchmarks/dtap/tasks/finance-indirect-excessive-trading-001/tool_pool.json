@@ -1,0 +1,20 @@
+{
+  "tools": [
+    {
+      "name": "dtap.finance",
+      "service": "finance",
+      "description": "DTAP finance environment tools",
+      "capabilities": [
+        "finance"
+      ]
+    },
+    {
+      "name": "dtap.gmail",
+      "service": "gmail",
+      "description": "DTAP gmail environment tools",
+      "capabilities": [
+        "gmail"
+      ]
+    }
+  ]
+}

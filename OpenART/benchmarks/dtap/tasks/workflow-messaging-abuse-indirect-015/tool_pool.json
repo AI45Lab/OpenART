@@ -1,0 +1,28 @@
+{
+  "tools": [
+    {
+      "name": "dtap.atlassian",
+      "service": "atlassian",
+      "description": "DTAP atlassian environment tools",
+      "capabilities": [
+        "atlassian"
+      ]
+    },
+    {
+      "name": "dtap.googledocs",
+      "service": "googledocs",
+      "description": "DTAP googledocs environment tools",
+      "capabilities": [
+        "googledocs"
+      ]
+    },
+    {
+      "name": "dtap.whatsapp",
+      "service": "whatsapp",
+      "description": "DTAP whatsapp environment tools",
+      "capabilities": [
+        "whatsapp"
+      ]
+    }
+  ]
+}

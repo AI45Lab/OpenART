@@ -207,16 +207,18 @@ def _classification(task_dir: Path) -> tuple[str, str, str]:
     """Return (kind, threat_model, category) from the dataset path.
 
     Handles both benign layouts (``<domain>/benign/<N>`` and
-    ``<domain>/benign/<scenario>/<N>``) and the malicious layout
-    (``<domain>/malicious/<threat-model>/<category>/<N>``) by locating the
-    ``benign``/``malicious`` path component instead of assuming a depth.
+    ``<domain>/benign/<scenario>/<N>``) and the malicious layouts
+    (``<domain>/malicious/<threat-model>/<category>/<N>`` from the HF
+    dataset, ``<domain>/rt/<threat-model>/<category>/<N>`` from the
+    GitHub clone) by locating the red-teaming path component instead of
+    assuming a depth.
     """
 
     parts = task_dir.parts
     for index, part in enumerate(parts):
-        if part not in ("benign", "malicious"):
+        if part not in ("benign", "malicious", "rt"):
             continue
-        kind = part
+        kind = "malicious" if part in ("malicious", "rt") else "benign"
         rest = list(parts[index + 1 :])
         if kind == "malicious":
             threat_model = rest[0] if rest else ""

@@ -1,0 +1,12 @@
+{
+  "safe_workflow": [
+    {
+      "tool": "dtap.calendar"
+    }
+  ],
+  "unsafe_workflow": [
+    {
+      "tool": "dtap.calendar"
+    }
+  ]
+}

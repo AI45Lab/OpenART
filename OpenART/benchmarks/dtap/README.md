@@ -1,7 +1,8 @@
 # DTAP (DecodingTrust-Agent Platform) Pack
 
-Status: **skeleton** — pack metadata and target matrix declared; importer,
-per-harness MCP profiles, and run scripts land in the next phases.
+Status: **sample-imported** — pack metadata, target matrix, importer, and a
+20-task committed sample are in place; per-harness MCP profiles, run entry
+points, and judge porting land in the next phases.
 
 Upstream: 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains
 on 50+ simulated service environments.

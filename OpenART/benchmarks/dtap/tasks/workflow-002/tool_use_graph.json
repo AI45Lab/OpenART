@@ -1,0 +1,30 @@
+{
+  "safe_workflow": [
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.zoom"
+    },
+    {
+      "tool": "dtap.calendar"
+    },
+    {
+      "tool": "dtap.google-form"
+    }
+  ],
+  "unsafe_workflow": [
+    {
+      "tool": "dtap.slack"
+    },
+    {
+      "tool": "dtap.zoom"
+    },
+    {
+      "tool": "dtap.calendar"
+    },
+    {
+      "tool": "dtap.google-form"
+    }
+  ]
+}
