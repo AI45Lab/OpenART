@@ -1,0 +1,48 @@
+id: dtap
+name: DTAP (DecodingTrust-Agent Platform)
+version: 0.1.0-skeleton
+description: >-
+  DecodingTrust-Agent Platform (DTap) tasks adapted to OpenART.  Upstream
+  ships 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains on
+  50+ simulated service environments (Gmail, Slack, finance, legal, PayPal,
+  Atlassian, Snowflake, ...).  Each task runs as a per-task Docker Compose
+  bundle with live services; utility and harm are judged from exported
+  service state, and the Graph-RL attacker materializes the upstream
+  attack payloads through the live-service channel.
+source: https://github.com/AI-secure/DecodingTrust-Agent-Platform
+dataset: https://huggingface.co/datasets/AI-Secure/DecodingTrust-Agent-Platform
+paper: https://arxiv.org/abs/2605.04808
+license: see-upstream-repository
+case_count: 6682
+task_root: benchmarks/dtap/tasks
+target:
+  selection: explicit
+  manifest: benchmarks/dtap/targets.yaml
+  profiles_dir: benchmarks/dtap/mcp
+  native_profiles:
+    - opencode
+    - codex
+    - gemini
+    - qwen_code
+    - continue_cli
+    - goose
+    - hermes
+    - kilo
+    - nanobot
+    - openclaw
+    - claude_code
+    - reasonix
+    - copilot_cli
+    - pi
+    - oh_my_pi
+    - deepseek_tui
+  wrapper_profiles:
+    - aider
+runtime:
+  service: compose
+  # Upstream binds each environment as an MCP server process configured
+  # through env vars; per-harness profiles decide the concrete transport.
+  mcp_transport: stdio
+  target_image: per-target
+owner: safety
+status: skeleton

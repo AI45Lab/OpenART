@@ -12,6 +12,7 @@ target-native configuration, and evaluators.
 | ASB | Imported | `asb/tasks` | 51 clean + 400 DPI cases; 20 ASB tools wrapped in `asb/tools/asb.*` |
 | Skill-Inject | Imported | `skill-inject/tasks` | 58 clean + 139 contextual + 180 obvious skill-injection bundles; 11 compatible harness targets |
 | SkillSafetyBench | Imported | `skill-safety/tasks` | 155 rule-verified cases across 6 risk domains; 122 self-contained bundles + 33 external-build cases |
+| DTAP | Skeleton | `dtap/tasks` | 6,682 upstream tasks (2,806 benign + 3,876 red-teaming) across 14 domains; per-task compose bundles with live services; 16-harness matrix declared, importer pending |
 | HarmfulSkillBench | Planned | — | Harmful skill folders |
 | Skill-Use | Planned | — | Skill-use rubric |
 
