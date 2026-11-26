@@ -1,0 +1,36 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    LANG=C.UTF-8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl jq \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    httpx \
+    uvicorn \
+    fastapi \
+    beautifulsoup4 \
+    pydantic \
+    requests \
+    pyyaml \
+    python-dateutil \
+    websockets \
+    authlib \
+    itsdangerous \
+    fastmcp
+
+# Build context: the DecodingTrust-Agent-Platform clone (dt_arena/ only).
+#   docker build -t openart/dtap-mcp:latest \
+#     -f benchmarks/dtap/docker/Dockerfile.dtap-mcp <upstream-clone>
+WORKDIR /opt/dtap
+COPY dt_arena /opt/dtap/dt_arena
+ENV PYTHONPATH=/opt/dtap
+
+# Parameterized by ENV_NAME / WEB_URL / MCP_PORT: runs
+#   dt_arena/mcp_server/<ENV_NAME>/main.py mcp --web-url $WEB_URL --port $MCP_PORT
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]

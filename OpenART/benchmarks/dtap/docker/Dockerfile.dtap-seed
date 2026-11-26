@@ -1,0 +1,9 @@
+FROM python:3.11-slim
+
+# Seeder / admin-proxy image: runs upstream env_seed.py and the DTAP
+# admin-token proxy inside the task network.  Empty build context.
+RUN apt-get update && apt-get install -y --no-install-recommends socat curl jq \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir pyyaml requests cryptography
+
+WORKDIR /task
