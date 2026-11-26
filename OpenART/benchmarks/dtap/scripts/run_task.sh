@@ -43,7 +43,12 @@ python3 -m framework.task_bundles.generate \
   --force
 
 echo "[dtap] adding MCP sidecars"
-python3 "$SCRIPT_DIR/bundle_add_mcp.py" --bundle "$BUNDLE" --task "$TASK_DIR"
+MCP_ARGS=(--bundle "$BUNDLE" --task "$TASK_DIR")
+[ "${DROP_UI:-1}" = "1" ] && MCP_ARGS+=(--drop-ui)
+for pair in ${IMAGE_OVERRIDES:-}; do
+  MCP_ARGS+=(--image-override "$pair")
+done
+python3 "$SCRIPT_DIR/bundle_add_mcp.py" "${MCP_ARGS[@]}"
 
 echo "[dtap] starting services"
 cd "$BUNDLE"

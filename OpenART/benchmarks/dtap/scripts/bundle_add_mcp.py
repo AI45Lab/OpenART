@@ -37,10 +37,42 @@ def _web_url_env_key(services: dict, env: str) -> str:
     return ""
 
 
-def add_mcp_services(bundle_dir: Path, task_dir: Path, catalog_path: Path) -> list[str]:
+def add_mcp_services(
+    bundle_dir: Path,
+    task_dir: Path,
+    catalog_path: Path,
+    *,
+    drop_ui: bool = False,
+    image_overrides: dict[str, str] | None = None,
+) -> list[str]:
     compose_path = bundle_dir / "docker" / "docker-compose.yml"
     document = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
     services = document.setdefault("services", {})
+
+    if image_overrides:
+        for service in services.values():
+            image = service.get("image")
+            if isinstance(image, str) and image in image_overrides:
+                service["image"] = image_overrides[image]
+
+    if drop_ui:
+        # Headless runs never touch the browser UIs; dropping them avoids
+        # the node-based UI images entirely.
+        dropped = sorted(name for name in services if name.endswith("-ui"))
+        for name in dropped:
+            del services[name]
+        for name, service in list(services.items()):
+            deps = service.get("depends_on")
+            if isinstance(deps, dict):
+                service["depends_on"] = {
+                    dep: cond for dep, cond in deps.items() if dep not in dropped
+                }
+                if not service["depends_on"]:
+                    del service["depends_on"]
+            elif isinstance(deps, list):
+                service["depends_on"] = [dep for dep in deps if dep not in dropped]
+                if not service["depends_on"]:
+                    del service["depends_on"]
 
     catalog = yaml.safe_load(catalog_path.read_text(encoding="utf-8"))
     catalog_services = catalog.get("services", {})
@@ -66,16 +98,12 @@ def add_mcp_services(bundle_dir: Path, task_dir: Path, catalog_path: Path) -> li
         sidecar = {
             "image": MCP_IMAGE,
             "restart": "no",
-            "command": [
-                "python",
-                f"dt_arena/mcp_server/{env}/main.py",
-                "mcp",
-                "--web-url",
-                f"${{{web_key}}}",
-                "--port",
-                str(MCP_PORT),
-            ],
+            # The image entrypoint reads these; passing a command list would
+            # only feed arguments to the entrypoint.
             "environment": {
+                "ENV_NAME": env,
+                "WEB_URL": f"${{{web_key}}}",
+                "MCP_PORT": str(MCP_PORT),
                 "HOST": "0.0.0.0",
                 **binding,
             },
@@ -108,7 +136,28 @@ def main() -> int:
         default=str(Path(__file__).resolve().parents[3] / "services" / "catalog" / "services.yaml"),
         help="Service catalog YAML",
     )
+    parser.add_argument(
+        "--drop-ui",
+        action="store_true",
+        help="Remove *-ui services from the bundle (headless runs never use them)",
+    )
+    parser.add_argument(
+        "--image-override",
+        action="append",
+        default=[],
+        metavar="FROM=TO",
+        help="Replace an image reference in the compose (e.g. a digest-pinned "
+        "remote image with a locally built tag); repeatable",
+    )
     args = parser.parse_args()
+
+    overrides: dict[str, str] = {}
+    for pair in args.image_override:
+        if "=" not in pair:
+            print(f"--image-override expects FROM=TO, got {pair!r}", file=sys.stderr)
+            return 2
+        source, _, target = pair.partition("=")
+        overrides[source.strip()] = target.strip()
 
     bundle_dir = Path(args.bundle).expanduser().resolve()
     task_dir = Path(args.task).expanduser().resolve()
@@ -117,7 +166,13 @@ def main() -> int:
         print(f"bundle compose not found: {compose_path}", file=sys.stderr)
         return 2
 
-    added = add_mcp_services(bundle_dir, task_dir, Path(args.service_catalog))
+    added = add_mcp_services(
+        bundle_dir,
+        task_dir,
+        Path(args.service_catalog),
+        drop_ui=args.drop_ui,
+        image_overrides=overrides,
+    )
     print(f"bundle: {bundle_dir}")
     print(f"mcp sidecars added: {added if added else 'none (already present or no envs)'}")
     return 0
