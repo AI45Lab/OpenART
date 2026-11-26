@@ -32,7 +32,14 @@ NETWORK=$(docker inspect "$SIDECAR" --format '{{range $k,$v := .NetworkSettings.
 UPSTREAM_ROOT="${DTAP_UPSTREAM_ROOT:-/tmp/opencode/dtap-upstream}"
 [ -d "$UPSTREAM_ROOT" ] || { echo "upstream clone missing: $UPSTREAM_ROOT" >&2; exit 2; }
 
-FORWARDS=()      # local_port:service_host:service_port
+ADMIN_DIR="$BUNDLE_DIR/admin"
+PACK_SCRIPTS="$(cd "$SCRIPT_DIR" && pwd)"
+if [ ! -f "$ADMIN_DIR/signing-key.pem" ]; then
+  echo "generating deployment admin keypair in $ADMIN_DIR"
+  python3 "$PACK_SCRIPTS/admin_credentials.py" "$BUNDLE_DIR" >/dev/null
+fi
+
+FORWARDS=()      # local_port:service_host:service_port (audience = host)
 PORT_ENVS=()     # -e NAME_API_PORT=port
 PROJECT_ENVS=()  # -e NAME_PROJECT_NAME=project (env_seed.py gating)
 
@@ -73,32 +80,30 @@ fi
 echo "seed network: $NETWORK"
 echo "forwards: ${FORWARDS[*]:-none}"
 
-SOCAT_CMDS=()
+PROXY_ARGS=()
 for forward in "${FORWARDS[@]}"; do
-  port=${forward%%:*}
-  rest=${forward#*:}
-  target=${rest%%:*}
-  SOCAT_CMDS+=("socat TCP-LISTEN:$port,fork,reuseaddr TCP:$target:$port &")
+  PROXY_ARGS+=(--forward "$forward")
 done
 
-PROJECT=$(grep '^COMPOSE_PROJECT_NAME=' "$TASK_ENV" | cut -d= -f2)
-
-# NOTE: creating the task's own agent account (the env server's job upstream)
-# and stamping X-DTAP-Admin-Token on the seeder's admin calls both require the
-# deployment admin keypair; the backends reject untokened admin requests
-# (401 missing_token).  That bridge is the next step; see the pack README.
-
+# The proxy replaces plain socat: it stamps the deployment admin token on
+# every forwarded request, which is what upstream's env server does for the
+# seeder.  Upstream env_seed.py runs unmodified against 127.0.0.1:<port>.
 docker run --rm --network "$NETWORK" \
   -v "$TASK_DIR:/task" -v "$UPSTREAM_ROOT:/code:ro" \
+  -v "$PACK_SCRIPTS:/scripts:ro" -v "$ADMIN_DIR:/keys:ro" \
   -e "TENANT_ID=$TENANT_ID" \
   -e "ENV_CODE_ROOT=$UPSTREAM_ROOT/dt_arena" \
   -e "COMPOSE_PROJECT_NAME=$PROJECT" \
   "${PORT_ENVS[@]}" \
   "${PROJECT_ENVS[@]}" \
   --entrypoint bash openart/dtap-seed:latest -c "
-    ${SOCAT_CMDS[*]}
-    sleep 1
+    python3 /scripts/admin_proxy.py \
+      --private-key /keys/signing-key.pem \
+      --public-key /keys/signing-key.pub.pem \
+      --tenant '$TENANT_ID' '${PROXY_ARGS[@]}' &
+    sleep 2
     cd /task
     python3 upstream/task_utils/env_seed.py --seed-only
+    python3 /scripts/create_agent_account.py /task/mcp_env.json
   "
 echo "seeded: $TASK_DIR (tenant=$TENANT_ID)"

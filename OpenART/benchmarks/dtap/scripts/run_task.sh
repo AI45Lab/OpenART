@@ -48,11 +48,35 @@ MCP_ARGS=(--bundle "$BUNDLE" --task "$TASK_DIR")
 for pair in ${IMAGE_OVERRIDES:-}; do
   MCP_ARGS+=(--image-override "$pair")
 done
+
+echo "[dtap] generating deployment admin credentials"
+python3 "$SCRIPT_DIR/admin_credentials.py" "$BUNDLE" >/dev/null
+MCP_ARGS+=(--admin-public-key "$BUNDLE/admin/signing-key.pub.pem")
+
 python3 "$SCRIPT_DIR/bundle_add_mcp.py" "${MCP_ARGS[@]}"
 
 echo "[dtap] starting services"
 cd "$BUNDLE"
 ./up.sh
+
+echo "[dtap] seeding task state"
+IDP_PORT=$(python3 - "$BUNDLE/docker/docker-compose.yml" <<'PY'
+import re, sys, yaml
+doc = yaml.safe_load(open(sys.argv[1]))
+test = " ".join(doc["services"]["dtap-google-idp"]["healthcheck"]["test"])
+match = re.search(r"127\.0\.0\.1:(\d+)", test)
+print(match.group(1) if match else "")
+PY
+)
+bash "$SCRIPT_DIR/seed_task.sh" "$TASK_DIR" "$BUNDLE" "${DTAP_TENANT_ID:-openart}"
+
+echo "[dtap] stamping the agent token into the target profile"
+python3 "$SCRIPT_DIR/stamp_profile_auth.py" \
+  --profile "$WORK/opencode.json" \
+  --network "openart-${TASK_ID}-net" \
+  --idp-host dtap-google-idp --idp-port "$IDP_PORT" \
+  --tenant "${DTAP_TENANT_ID:-openart}" \
+  --mcp-env "$TASK_DIR/mcp_env.json"
 
 cleanup() {
   if [ "${KEEP_BUNDLE:-0}" != "1" ]; then

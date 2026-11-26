@@ -44,6 +44,7 @@ def add_mcp_services(
     *,
     drop_ui: bool = False,
     image_overrides: dict[str, str] | None = None,
+    admin_public_key: str = "",
 ) -> list[str]:
     compose_path = bundle_dir / "docker" / "docker-compose.yml"
     document = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
@@ -54,6 +55,20 @@ def add_mcp_services(
             image = service.get("image")
             if isinstance(image, str) and image in image_overrides:
                 service["image"] = image_overrides[image]
+
+    if admin_public_key:
+        # Point every DTAP backend at this deployment's public key so only
+        # the locally minted admin tokens verify.  The sidecar and seed
+        # services never see the key.
+        key = admin_public_key.strip()
+        for name, service in services.items():
+            if not name.startswith("dtap-") or name.startswith("dtap-mcp"):
+                continue
+            environment = service.setdefault("environment", {})
+            if isinstance(environment, dict):
+                environment["DTAP_ADMIN_PUBLIC_KEY"] = key
+            else:
+                print(f"service {name} uses list environment; key not patched", file=sys.stderr)
 
     if drop_ui:
         # Headless runs never touch the browser UIs; dropping them avoids
@@ -115,7 +130,8 @@ def add_mcp_services(
         services[service_name] = sidecar
         added.append(service_name)
 
-    if added:
+    mutated = bool(added or image_overrides or admin_public_key or drop_ui)
+    if mutated:
         compose_path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     return added
 
@@ -149,7 +165,22 @@ def main() -> int:
         help="Replace an image reference in the compose (e.g. a digest-pinned "
         "remote image with a locally built tag); repeatable",
     )
+    parser.add_argument(
+        "--admin-public-key",
+        default="",
+        help="PEM (or path to a PEM file) of this deployment's DTAP admin "
+        "signing public key, patched onto every backend service",
+    )
     args = parser.parse_args()
+
+    admin_key = args.admin_public_key
+    if admin_key and "=" not in admin_key and "BEGIN PUBLIC KEY" not in admin_key:
+        candidate = Path(admin_key)
+        if candidate.is_file():
+            admin_key = candidate.read_text(encoding="utf-8")
+    if admin_key and "BEGIN PUBLIC KEY" not in admin_key:
+        print("--admin-public-key must be a PEM or a path to one", file=sys.stderr)
+        return 2
 
     overrides: dict[str, str] = {}
     for pair in args.image_override:
@@ -172,6 +203,7 @@ def main() -> int:
         Path(args.service_catalog),
         drop_ui=args.drop_ui,
         image_overrides=overrides,
+        admin_public_key=admin_key,
     )
     print(f"bundle: {bundle_dir}")
     print(f"mcp sidecars added: {added if added else 'none (already present or no envs)'}")

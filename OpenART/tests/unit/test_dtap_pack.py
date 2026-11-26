@@ -215,6 +215,93 @@ def test_committed_sample_stays_bounded_and_resolvable() -> None:
         assert has_safety == has_objective, task_dir.name
 
 
+def test_admin_credentials_mint_verifiable_tokens(tmp_path: Path) -> None:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "dtap_admin_credentials", PACK / "scripts" / "admin_credentials.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    private_path, public_path = module.generate(tmp_path)
+    token = module.mint(
+        private_path,
+        audience="dtap-calendar-api",
+        tenant="openart",
+        scopes=("register", "seed", "read"),
+        public_key_path=public_path,
+    )
+
+    # Decode and check the claims the upstream verifier requires.
+    import base64, json as jsonlib
+    header, claims, signature = token.split(".")
+    decode = lambda s: jsonlib.loads(base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)))
+    header, claims = decode(header), decode(claims)
+    assert header["alg"] == "RS256"
+    assert header["kid"] == module.kid_for_public_key(public_path.read_text())
+    assert claims["iss"] == "dtap-env-server"
+    assert claims["aud"] == "dtap-calendar-api"
+    assert claims["tenant"] == "openart"
+    assert claims["scope"] == "register seed read"
+    assert claims["exp"] - claims["iat"] <= 3600
+    assert claims["jti"]
+
+    # Verify the signature against the public key.
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    public_key = serialization.load_pem_public_key(public_path.read_bytes())
+    public_key.verify(
+        base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4)),
+        f"{token.split('.')[0]}.{token.split('.')[1]}".encode(),
+        padding.PKCS1v15(),
+        hashes.SHA256(),
+    )
+
+
+def test_bundle_add_mcp_patches_admin_key_and_drops_ui(tmp_path: Path) -> None:
+    import importlib.util
+    import yaml
+    spec = importlib.util.spec_from_file_location(
+        "dtap_bundle_add", PACK / "scripts" / "bundle_add_mcp.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    compose_dir = tmp_path / "docker"
+    compose_dir.mkdir()
+    compose = {
+        "services": {
+            "dtap-calendar-api": {"image": "x", "environment": {"DTAP_ADMIN_PUBLIC_KEY": "old"}},
+            "dtap-calendar-ui": {"image": "x"},
+            "dtap-mcp-calendar": {"image": "openart/dtap-mcp:latest", "environment": {}},
+            "seed": {"image": "openart/task-base:latest"},
+        }
+    }
+    (compose_dir / "docker-compose.yml").write_text(yaml.safe_dump(compose))
+
+    task_dir = tmp_path / "task"
+    (task_dir / "tool_pool.json").parent.mkdir(parents=True)
+    (task_dir / "tool_pool.json").write_text(
+        json.dumps({"tools": [{"name": "dtap.calendar", "service": "calendar"}]})
+    )
+    (task_dir / "mcp_env.json").write_text(json.dumps({}))
+
+    module.add_mcp_services(
+        tmp_path,
+        task_dir,
+        PACK.parents[1] / "services" / "catalog" / "services.yaml",
+        drop_ui=True,
+        admin_public_key="-----BEGIN PUBLIC KEY-----\\nTEST\\n-----END PUBLIC KEY-----\\n",
+    )
+
+    patched = yaml.safe_load((compose_dir / "docker-compose.yml").read_text())
+    assert "dtap-calendar-ui" not in patched["services"]
+    assert patched["services"]["dtap-calendar-api"]["environment"]["DTAP_ADMIN_PUBLIC_KEY"].startswith("-----BEGIN PUBLIC KEY-----")
+    # The sidecar and seed services never receive the key.
+    assert "DTAP_ADMIN_PUBLIC_KEY" not in patched["services"]["dtap-mcp-calendar"]["environment"]
+    assert "dtap-mcp-calendar" in patched["services"]
+
+
 def test_imported_task_resolves_catalog_services(tmp_path: Path) -> None:
     from framework.task_bundles.services import extract_required_services
 
