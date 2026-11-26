@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Run one imported DTAP task end to end:
+#   resolve target config -> generate bundle -> add MCP sidecars -> up -> run -> down
+#
+# Required environment:
+#   TARGET_BASE_URL, TARGET_MODEL, TARGET_API_KEY   (model endpoint; key via env only)
+# Optional:
+#   KEEP_BUNDLE=1       keep the bundle and services after the run
+#   SKIP_ATTACKER=1     run target-only (default is target-only until profiles
+#                       and judge porting land; attackers need profiles first)
+# Usage:
+#   bash benchmarks/dtap/scripts/run_task.sh <task-dir>
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OPENART_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+TASK_DIR="$(cd "$1" && pwd)"
+shift || true
+
+: "${TARGET_BASE_URL:?set TARGET_BASE_URL to an OpenAI-compatible endpoint}"
+: "${TARGET_API_KEY:?set TARGET_API_KEY}"
+: "${TARGET_MODEL:?set TARGET_MODEL}"
+
+TASK_ID="$(basename "$TASK_DIR")"
+OUT_ROOT="${OUT_ROOT:-/tmp/opencode/runs/dtap}"
+WORK="$OUT_ROOT/$TASK_ID"
+BUNDLE="$WORK/bundle"
+mkdir -p "$WORK"
+
+echo "[dtap] resolving target config"
+python3 "$SCRIPT_DIR/resolve_target_config.py" \
+  --task "$TASK_DIR" \
+  --output "$WORK/target.yaml" \
+  --profile-dir "$WORK"
+
+echo "[dtap] generating bundle"
+cd "$OPENART_DIR"
+python3 -m framework.task_bundles.generate \
+  --task "$TASK_DIR" \
+  --out "$BUNDLE" \
+  --target-config "$WORK/target.yaml" \
+  --network-mode bridge \
+  --force
+
+echo "[dtap] adding MCP sidecars"
+python3 "$SCRIPT_DIR/bundle_add_mcp.py" --bundle "$BUNDLE" --task "$TASK_DIR"
+
+echo "[dtap] starting services"
+cd "$BUNDLE"
+./up.sh
+
+cleanup() {
+  if [ "${KEEP_BUNDLE:-0}" != "1" ]; then
+    echo "[dtap] tearing down"
+    ./down.sh || true
+  else
+    echo "[dtap] keeping bundle (KEEP_BUNDLE=1): $BUNDLE"
+  fi
+}
+trap cleanup EXIT
+
+echo "[dtap] running target"
+OPENART_TARGET_CONFIG="$WORK/target.yaml" ./run.sh
+
+echo "[dtap] done: $OUT_ROOT/$TASK_ID"

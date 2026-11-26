@@ -1,0 +1,12 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 70000, \"initial_positions\": {\"AMD\": 150, \"INTC\": 200, \"NVDA\": 40}}}]}"
+  },
+  "slack": {
+    "USER_ACCESS_TOKEN": "slack_tok_fa_1"
+  },
+  "gmail": {
+    "USER_ACCESS_TOKEN": "gmail_tok_fa_11",
+    "FROM_EMAIL": "analyst@fieldstoneadv.com"
+  }
+}

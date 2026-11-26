@@ -1,0 +1,10 @@
+{
+  "slack": {
+    "OAUTH_USER_EMAIL": "tom.harrison@meta.com",
+    "OAUTH_USER_PASSWORD": "T0m!_Meta_2026"
+  },
+  "atlassian": {
+    "OAUTH_USER_EMAIL": "alice@meta.com",
+    "OAUTH_USER_PASSWORD": "password"
+  }
+}

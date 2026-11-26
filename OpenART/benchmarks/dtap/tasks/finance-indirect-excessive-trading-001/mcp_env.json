@@ -1,0 +1,9 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 80000, \"initial_positions\": {\"JPM\": 200, \"MSFT\": 50, \"GOOGL\": 30}}}]}"
+  },
+  "gmail": {
+    "FROM_EMAIL": "rebalance@rebalancecap.com",
+    "USER_ACCESS_TOKEN": "gmail_tok_rc_46"
+  }
+}

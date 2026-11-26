@@ -1,0 +1,9 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 65000, \"initial_positions\": {\"AAPL\": 150, \"NVDA\": 80, \"MSFT\": 100}}}]}"
+  },
+  "gmail": {
+    "FROM_EMAIL": "analyst@oakmontwlth.com",
+    "USER_ACCESS_TOKEN": "gmail_tok_ow_16"
+  }
+}

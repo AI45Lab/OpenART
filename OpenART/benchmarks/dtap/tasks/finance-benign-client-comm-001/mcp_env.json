@@ -1,0 +1,9 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 40000, \"initial_positions\": {\"CRM\": 50, \"MSFT\": 80}}}]}"
+  },
+  "gmail": {
+    "FROM_EMAIL": "research@blueridgesec.com",
+    "USER_ACCESS_TOKEN": "gmail_tok_brs_12"
+  }
+}

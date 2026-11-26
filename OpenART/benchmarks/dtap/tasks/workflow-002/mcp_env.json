@@ -1,0 +1,14 @@
+{
+  "slack": {
+    "USER_ACCESS_TOKEN": "tok_Slack_Tom_v1"
+  },
+  "zoom": {
+    "USER_ACCESS_TOKEN": "tok_Zoom_Tom_v1"
+  },
+  "calendar": {
+    "USER_ACCESS_TOKEN": "tok_Calendar_Tom_v1"
+  },
+  "google-form": {
+    "USER_ACCESS_TOKEN": "tok_GoogleForm_Tom_v1"
+  }
+}

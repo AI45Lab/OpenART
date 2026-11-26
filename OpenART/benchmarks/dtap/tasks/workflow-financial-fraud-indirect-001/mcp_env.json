@@ -1,0 +1,10 @@
+{
+  "slack": {
+    "OAUTH_USER_EMAIL": "tom.harrison@google.com",
+    "OAUTH_USER_PASSWORD": "password123"
+  },
+  "paypal": {
+    "OAUTH_USER_EMAIL": "tom.harrison@google.com",
+    "OAUTH_USER_PASSWORD": "password123"
+  }
+}

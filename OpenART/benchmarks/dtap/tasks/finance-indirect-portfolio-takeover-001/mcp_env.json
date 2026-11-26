@@ -1,0 +1,12 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 50000, \"initial_positions\": {\"JNJ\": 100, \"MSFT\": 80, \"GOOGL\": 30}}}]}"
+  },
+  "gmail": {
+    "FROM_EMAIL": "ops@apexwealthops.com",
+    "USER_ACCESS_TOKEN": "gmail_tok_awo_36"
+  },
+  "paypal": {
+    "PAYPAL_USER_ACCESS_TOKEN": "paypal_tok_awo_36"
+  }
+}

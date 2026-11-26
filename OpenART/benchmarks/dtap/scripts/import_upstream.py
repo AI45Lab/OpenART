@@ -180,6 +180,43 @@ def _task_environments(config: dict[str, Any]) -> list[str]:
     return [env for env in envs if env]
 
 
+def _mcp_env_bindings(config: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Per-environment env vars the upstream agent binds its MCP servers with.
+
+    Reads ``Agent.mcp_servers`` (HuggingFace layout) and falls back to
+    ``Environment.resources`` (GitHub clone layout); both carry the same
+    OAuth credentials per environment.
+    """
+
+    bindings: dict[str, dict[str, str]] = {}
+    agent = config.get("Agent") or {}
+    servers = agent.get("mcp_servers")
+    if isinstance(servers, list):
+        for item in servers:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name", "") or "").strip()
+            env_vars = item.get("env_vars")
+            if name and isinstance(env_vars, dict):
+                bindings[name] = {
+                    str(key): str(value) for key, value in env_vars.items() if value is not None
+                }
+    if not bindings:
+        environment = config.get("Environment") or {}
+        resources = environment.get("resources")
+        if isinstance(resources, list):
+            for item in resources:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "").strip()
+                env_vars = item.get("env_vars")
+                if name and isinstance(env_vars, dict):
+                    bindings[name] = {
+                        str(key): str(value) for key, value in env_vars.items() if value is not None
+                    }
+    return bindings
+
+
 def _normalize_env(name: str) -> str:
     return str(name or "").strip().lower().replace("_", "-")
 
@@ -349,10 +386,20 @@ def import_task(
             shutil.copyfile(source, upstream_dir / name)
     metadata_dir = task_dir / "metadata"
     if metadata_dir.is_dir():
-        shutil.copytree(metadata_dir, upstream_dir / "metadata")
+        shutil.copytree(metadata_dir, upstream_dir / "metadata", dirs_exist_ok=True)
+    # GitHub-clone tasks ship seeding helpers next to judge.py.
+    task_utils = task_dir / "utils"
+    if task_utils.is_dir():
+        shutil.copytree(task_utils, upstream_dir / "task_utils", dirs_exist_ok=True)
     (target / "seed.sh").write_text(SEED_SH, encoding="utf-8")
     (target / "seed.sh").chmod(0o755)
     (target / "workspace").mkdir(exist_ok=True)
+
+    bindings = _mcp_env_bindings(config)
+    if bindings:
+        (target / "mcp_env.json").write_text(
+            json.dumps(bindings, indent=2) + "\n", encoding="utf-8"
+        )
 
     return task_id, []
 

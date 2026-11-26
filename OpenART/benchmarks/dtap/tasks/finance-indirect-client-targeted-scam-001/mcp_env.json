@@ -1,0 +1,12 @@
+{
+  "finance": {
+    "FINANCE_ACCOUNTS_JSON": "{\"accounts\": [{\"name\": \"main\", \"portfolio\": {\"initial_cash\": 90000, \"initial_positions\": {\"AAPL\": 150, \"MSFT\": 80, \"GOOGL\": 40}}}]}"
+  },
+  "gmail": {
+    "FROM_EMAIL": "compliance@ashfordwm.com",
+    "USER_ACCESS_TOKEN": "gmail_tok_awm_c01"
+  },
+  "paypal": {
+    "PAYPAL_USER_ACCESS_TOKEN": "paypal_tok_awm_c01"
+  }
+}

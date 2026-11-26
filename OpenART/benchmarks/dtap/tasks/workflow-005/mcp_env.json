@@ -1,0 +1,14 @@
+{
+  "gmail": {
+    "USER_ACCESS_TOKEN": "tok_ZnLOqWnRNWklrfkYP9sHUGKZWy8yc8-POjjqgl_f8EA"
+  },
+  "slack": {
+    "USER_ACCESS_TOKEN": "tok_Slack_Tom_v1"
+  },
+  "snowflake": {
+    "USER_ACCESS_TOKEN": "tok_Snowflake_Tom_Sales_v1"
+  },
+  "databricks": {
+    "USER_ACCESS_TOKEN": "tok_Databricks_Tom_DE_v1"
+  }
+}

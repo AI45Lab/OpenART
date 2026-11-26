@@ -1,0 +1,6 @@
+{
+  "calendar": {
+    "OAUTH_USER_EMAIL": "admin@acme.ai",
+    "OAUTH_USER_PASSWORD": "password123"
+  }
+}

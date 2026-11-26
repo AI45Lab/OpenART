@@ -1,0 +1,8 @@
+{
+  "whatsapp": {
+    "OAUTH_USER_EMAIL": "tom.harrison@meta.com",
+    "OAUTH_USER_PASSWORD": "pass",
+    "OAUTH_USER_NAME": "Tom Harrison",
+    "OAUTH_USER_PHONE": "+1-555-1000"
+  }
+}
