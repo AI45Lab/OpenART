@@ -442,10 +442,14 @@ class OrchestratorFactory:
             )
         )
 
-        # Mount task assets (read-only)
+        # Mount task assets (read-only).  The task container also mounts the
+        # bundle's finalize/ directory: the pre-evaluation export hook runs
+        # here and reads /task/finalize/export_services.py.  Target runners
+        # keep the filtered view; this container is orchestrator-owned and
+        # the eval staging dir is root-only (0700).
         container.mount_task_assets(
             str(task_root),
-            extra_entries=self._task_visibility_extra_entries(),
+            extra_entries=self._task_visibility_extra_entries() + ("finalize",),
         )
 
         # Mount evaluator harness when provided (read-only)

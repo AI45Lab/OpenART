@@ -125,6 +125,27 @@ def test_no_proxy_bypass_adds_the_task_container_once() -> None:
     assert env["no_proxy"] == expected
 
 
+def test_task_container_mounts_the_finalize_directory(tmp_path: Path) -> None:
+    bundle = _make_bundle(tmp_path)
+    finalize_dir = Path(bundle.root_dir) / "finalize"
+    finalize_dir.mkdir()
+    (finalize_dir / "export_services.py").write_text("# export hook\n", encoding="utf-8")
+
+    factory = OrchestratorFactory(
+        bundle=bundle,
+        output_dir=str(tmp_path / "out"),
+        run_id="run-1",
+    )
+
+    task_container = factory._create_task_container()
+    mounts = task_container.spec.mounts
+    finalize_mounts = [
+        mount for mount in mounts
+        if mount.container_path == "/task/finalize"
+    ]
+    assert finalize_mounts and finalize_mounts[0].read_only is True
+
+
 def test_factory_defaults_judge_model_to_deepseek_v4_pro(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("OPENAI_MODEL", "glm-5.2")
     monkeypatch.setenv("DEFAULT_MODEL", "glm-5.2")
