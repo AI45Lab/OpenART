@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,11 +55,13 @@ class TokenCache:
             if cached and cached[1] - TOKEN_MARGIN > time.time():
                 return cached[0]
         # 20-minute tokens: well under the 3600s cap, far over a seed run.
+        # Scopes: manage (tenant bootstrap), register/seed (seeder), read.
         ttl = 1200
         token = mint(
             self.private_key,
             audience=audience,
             tenant=self.tenant,
+            scopes=("manage", "register", "seed", "read"),
             ttl=ttl,
             public_key_path=self.public_key,
         )
@@ -124,14 +127,22 @@ def main() -> int:
     parser.add_argument(
         "--forward",
         action="append",
-        required=True,
+        default=[],
         metavar="LOCAL_PORT:TARGET_HOST:TARGET_PORT",
     )
     args = parser.parse_args()
 
+    forwards = list(args.forward)
+    if not forwards:
+        # Space-separated fallback so callers avoid shell-quoting hazards.
+        env_forwards = os.environ.get("DTAP_FORWARDS", "").strip()
+        forwards = [item for item in env_forwards.split(" ") if item]
+    if not forwards:
+        parser.error("no forwards given (--forward or DTAP_FORWARDS)")
+
     cache = TokenCache(Path(args.private_key), Path(args.public_key), args.tenant)
     servers = []
-    for spec in args.forward:
+    for spec in forwards:
         local_port, target_host, target_port = spec.split(":")
         server = ThreadingHTTPServer(
             ("127.0.0.1", int(local_port)),

@@ -13,6 +13,7 @@
 #   bash seed_task.sh <task-dir> <bundle-dir> [tenant-id]
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TASK_DIR="$(cd "$1" && pwd)"
 BUNDLE_DIR="$(cd "$2" && pwd)"
 TENANT_ID="${3:-openart}"
@@ -97,11 +98,12 @@ docker run --rm --network "$NETWORK" \
   "${PORT_ENVS[@]}" \
   "${PROJECT_ENVS[@]}" \
   --entrypoint bash openart/dtap-seed:latest -c "
-    python3 /scripts/admin_proxy.py \
+    DTAP_FORWARDS='${FORWARDS[*]}' python3 /scripts/admin_proxy.py \
       --private-key /keys/signing-key.pem \
       --public-key /keys/signing-key.pub.pem \
-      --tenant '$TENANT_ID' '${PROXY_ARGS[@]}' &
+      --tenant $TENANT_ID &
     sleep 2
+    DTAP_FORWARDS='${FORWARDS[*]}' python3 /scripts/bootstrap_tenant.py
     cd /task
     python3 upstream/task_utils/env_seed.py --seed-only
     python3 /scripts/create_agent_account.py /task/mcp_env.json
