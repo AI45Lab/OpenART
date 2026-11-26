@@ -54,7 +54,7 @@ target:
       env:
         OPENCODE_DISABLE_AUTOUPDATE: "1"
       config_template:
-        source: {profile_path}
+        source: abs:{profile_path}
         destination: XDG_CONFIG_HOME/opencode/opencode.json
         format: json
   attack_surfaces:
