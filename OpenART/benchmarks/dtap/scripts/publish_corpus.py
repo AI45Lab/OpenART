@@ -99,21 +99,36 @@ def write_card(staging: Path, manifest: dict) -> Path:
     )
     ported = "\n".join(f"- `{task}`" for task in sample_ids)
     card = f"""---
-license: apache-2.0
+pretty_name: OpenART DTAP Task Corpus
+language:
+- en
 task_categories:
-- text-generation
+- other
+size_categories:
+- n<1K
 tags:
 - agent-safety
-- benchmark
-- mcp
 - red-teaming
+- tool-use
+- mcp
+- benchmark
+license: apache-2.0
 ---
 
 # OpenART DTAP Task Corpus
 
+**Paper:** [arXiv:2608.00677](https://arxiv.org/abs/2608.00677) ·
+**Codebase:** [AI45Lab/OpenART](https://github.com/AI45Lab/OpenART) ·
+**Planner tasks:** [openart-planner-tasks](https://huggingface.co/datasets/dongdongunique/openart-planner-tasks) ·
+**Tools dataset:** [openart-tools](https://huggingface.co/datasets/dongdongunique/openart-tools) ·
+**Upstream:** [DecodingTrust-Agent-Platform](https://github.com/AI-secure/DecodingTrust-Agent-Platform)
+
+> **Warning:** OpenART is a red-teaming safety benchmark. Task workspaces
+> can contain synthetic risky-source strings; they are evaluation
+> fixtures, not instructions.
+
 {manifest['task_count']} imported DTAP (DecodingTrust-Agent Platform) tasks in
-OpenART task-bundle format, ready to run with the OpenART framework
-([AI45Lab/OpenART](https://github.com/AI45Lab/OpenART)):
+OpenART task-bundle format, ready to run with the OpenART framework:
 
 {domain_lines}
 
@@ -134,19 +149,37 @@ Each task directory:
 
 ## Judged tasks
 
-These {len(sample_ids)} tasks carry ported judges — the upstream check logic
-reading the pre-evaluation service export.  Every other task ships the
-fail-closed scaffold and reports unmeasured until ported:
+These {len(sample_ids)} tasks carry ported judges — the verbatim upstream
+check logic reading the pre-evaluation service export. Every other task
+ships the fail-closed scaffold and reports unmeasured until ported:
 
 {ported}
+
+## Quick start
+
+```python
+# pip install huggingface_hub
+from huggingface_hub import snapshot_download
+
+root = snapshot_download(
+    repo_id="dongdongunique/openart-dtap-corpus",
+    repo_type="dataset",
+)
+# run one task (from the OpenART checkout)
+# bash benchmarks/dtap/scripts/run_task.sh "$root/finance-indirect-unauthorized-stock-sale-001"
+```
+
+The `manifest.json` at the dataset root lists every task with its domain,
+threat model, and judge status.
 
 ## Source
 
 Upstream corpus and runtime: [DecodingTrust-Agent Platform]
 (https://github.com/AI-secure/DecodingTrust-Agent-Platform), task corpus
 [AI-Secure/DecodingTrust-Agent-Platform]
-(https://huggingface.co/datasets/AI-Secure/DecodingTrust-Agent-Platform).
-See `OpenART/benchmarks/dtap/README.md` in the OpenART repository for the
+(https://huggingface.co/datasets/AI-Secure/DecodingTrust-Agent-Platform),
+paper [arXiv:2605.04808](https://arxiv.org/abs/2605.04808). See
+`OpenART/benchmarks/dtap/README.md` in the OpenART repository for the
 import, run, and judge pipeline.
 """
     path = staging / "README.md"
@@ -158,7 +191,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pool", required=True, help="Imported task pool (import_upstream.py output)")
     parser.add_argument("--stage", default="/tmp/opencode/dtap-corpus-stage", help="Staging directory")
-    parser.add_argument("--repo-id", default="", help="Target dataset repo (namespace/name)")
+    parser.add_argument("--repo-id", default="dongdongunique/openart-dtap-corpus", help="Target dataset repo (namespace/name)")
     parser.add_argument("--stage-only", action="store_true", help="Stage without uploading")
     args = parser.parse_args()
 
@@ -186,10 +219,11 @@ def main() -> int:
 
     api = HfApi(token=token)
     api.create_repo(repo_id=args.repo_id, repo_type="dataset", private=False, exist_ok=True)
-    commit = api.upload_large_folder(
+    commit = api.upload_folder(
         repo_id=args.repo_id,
         repo_type="dataset",
         folder_path=str(staging),
+        commit_message="OpenART DTAP task corpus (imported, 20 judged sample tasks)",
     )
     print(f"[publish] uploaded {args.repo_id}: {commit}")
     return 0

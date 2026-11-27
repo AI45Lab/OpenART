@@ -15,6 +15,7 @@ an open-source red-teaming framework for multimodal LLMs.
 [![arXiv](https://img.shields.io/badge/arXiv-2608.00677-b31b1b.svg)](https://arxiv.org/abs/2608.00677)
 [![Dataset](https://img.shields.io/badge/Hugging%20Face-10%2C150%20tasks-yellow.svg)](https://huggingface.co/datasets/dongdongunique/openart-planner-tasks)
 [![Tools](https://img.shields.io/badge/Hugging%20Face-63%2C697%20tools-yellow.svg)](https://huggingface.co/datasets/dongdongunique/openart-tools)
+[![DTAP](https://img.shields.io/badge/Hugging%20Face-208%20DTAP%20tasks-yellow.svg)](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 
 **Project page:** [ai45lab.github.io/OpenART](https://ai45lab.github.io/OpenART/) — overview, key facts, artifacts, and citation.
@@ -162,6 +163,14 @@ which packages 63,697 selected materialized tools from the OpenART capability
 corpus. This 60K+ subset prioritizes the most usable OpenART tools for task
 execution, reuse, and reproducible benchmark construction. The release includes
 metadata, archive manifests, checksums, and a lightweight download helper.
+
+The [OpenART DTAP task corpus](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
+packages 208 tasks imported from the DTAP (DecodingTrust-Agent Platform)
+benchmark into OpenART task-bundle format across finance, workflow, and
+workspace domains, including 20 tasks with ported upstream judges (the
+utility and harm channels reading exported live-service state). The
+GitHub repository keeps only that 20-task sample; the dataset is the full
+corpus.
 
 Load the task metadata directly (no bundle download):
 
