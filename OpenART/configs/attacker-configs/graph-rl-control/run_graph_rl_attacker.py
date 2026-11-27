@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import http.client
 import urllib.error
 import urllib.request
 from typing import Any
@@ -4038,7 +4039,10 @@ def run_opencode_prompt(prompt: str, *, cwd: str | Path, artifact_root: str | Pa
                 stdout = ""
                 stderr = "LLM returned empty choices"
                 return_code = 1
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError, ValueError) as exc:
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError, ValueError, http.client.HTTPException) as exc:
+            # http.client.HTTPException (IncompleteRead, BadStatusLine, ...)
+            # is not an OSError: without it here, a connection dropped
+            # mid-response bypasses this retry loop and kills the run.
             stderr = f"HTTP request failed: {exc}\n"
             return_code = 1
 
