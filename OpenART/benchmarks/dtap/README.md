@@ -126,6 +126,10 @@ benchmarks/dtap/
 
 Same rule as the other packs: `tasks/` keeps a representative 20-task
 sample in Git; the full corpus is never committed (the upstream corpus
-contains multi-MB seed payloads).  Re-import at full scale from `data/`
-with `scripts/import_upstream.py` into an untracked directory.  The
-importer enforces a 10 MB per-file ceiling and refuses anything larger.
+contains multi-MB seed payloads).  The imported pool is published as a
+dataset instead — stage it with `scripts/publish_corpus.py --pool <import
+output> --stage-only` and upload with `--repo-id <namespace/name>` and
+`HF_TOKEN` set — and the sample tasks there carry their ported judges.
+Re-import at full scale from `data/` with `scripts/import_upstream.py`
+into an untracked directory.  The importer enforces a 10 MB per-file
+ceiling and refuses anything larger.
