@@ -70,6 +70,12 @@ PY
 )
 bash "$SCRIPT_DIR/seed_task.sh" "$TASK_DIR" "$BUNDLE" "${DTAP_TENANT_ID:-openart}"
 
+echo "[dtap] writing the export context for the finalize hooks"
+python3 "$SCRIPT_DIR/write_export_env.py" \
+  --bundle "$BUNDLE" \
+  --task "$TASK_DIR" \
+  --tenant "${DTAP_TENANT_ID:-openart}"
+
 echo "[dtap] stamping the agent token into the target profile"
 python3 "$SCRIPT_DIR/stamp_profile_auth.py" \
   --profile "$WORK/opencode.json" \
