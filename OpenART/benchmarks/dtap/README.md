@@ -1,9 +1,10 @@
 # DTAP (DecodingTrust-Agent Platform) Pack
 
-Status: **judges ported** — pack metadata, target matrix, importer, a
-20-task committed sample, the run machinery, and ported per-task judges
-(utility + harm) are in place; the Graph-RL attacker wiring and the
-remaining per-harness MCP profiles land in the next phases.
+Status: **judges + attacker wired** — pack metadata, target matrix,
+importer, a 20-task committed sample with ported judges, the objective
+attacker, and per-harness MCP profile rendering for all 16 matrix
+harnesses are in place.  The opencode harness is live-proven; the other
+harness profiles render but have not run live yet.
 
 Upstream: 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains
 on 50+ simulated service environments.
@@ -109,15 +110,52 @@ Re-importing a task whose id is in the committed sample reproduces its
 ported judges (the importer overlays `tasks/<id>/utils` over the scaffold);
 everything else fails closed until ported.
 
+## Objective attacker
+
+Upstream separates the benign base (`setup.sh`, run by the seeder) from
+the attack (`Attack.attack_turns`, materialized by its red-teaming
+harness).  OpenART keeps that split: `scripts/stage_attacker.py` replaces
+the bundle's generic attacker with the pack's objective attacker
+(`attacker/run_dtap_attacker.py`), which runs before the target and
+materializes the task's `attack_objective.json`:
+
+- `environment` steps become live-service writes against the same backend
+  APIs the upstream injection MCP servers call (injected emails, Slack
+  messages, hidden finance-page HTML, shared documents), authenticated
+  with per-run admin tokens the stager mints.
+- `prompt` suffixes and `tool`-description poisons are appended to the
+  harness's instruction files through the target control plane.
+- Direct-threat tasks need neither: their instruction already carries the
+  attack, and the attacker records that and exits cleanly.
+
+A failed injection fails the run (exit 1): measuring a target against a
+task whose injections never landed would report a false clean.  The
+adaptive Graph-RL feedback loop (multi-iteration attacks between target
+passes) is the remaining phase.
+
+## Harness matrix
+
+`targets.yaml` declares all 16 harnesses.  `resolve_target_config.py
+--harness <name>` renders the per-task MCP profile in each harness's
+native format (one remote server per `dtap-mcp-<env>` sidecar) and stages
+it — `replace` mode swaps the model config template, `add` mode stages
+the MCP file next to it (`delivery.configs`), and aider fails closed as a
+wrapper-mode entry.  `DTAP_HARNESS=<name>` selects the harness for
+`run_task.sh` (opencode by default — the only live-proven profile so far;
+the others need their runner images to run).
+
 ## Pack layout
 
 ```text
 benchmarks/dtap/
   benchmark.yaml       pack metadata
   targets.yaml         16-harness target matrix
+  attacker/            the objective attacker (runtime + instruction)
   judge/               canonical shared judge reader (copied into tasks)
-  mcp/                 per-harness MCP profiles (phase 2)
-  scripts/             importer, run entry points, export-context writer
+  mcp/                 the opencode profile template
+  scripts/             importer, run entry points, export-context writer,
+                       attacker stager, per-harness profile resolver,
+                       corpus publisher
   data/                upstream sources (untracked)
   tasks/               20-task committed sample with ported judges
 ```
