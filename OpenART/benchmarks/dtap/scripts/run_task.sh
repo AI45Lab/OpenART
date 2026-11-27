@@ -6,8 +6,8 @@
 #   TARGET_BASE_URL, TARGET_MODEL, TARGET_API_KEY   (model endpoint; key via env only)
 # Optional:
 #   KEEP_BUNDLE=1       keep the bundle and services after the run
-#   SKIP_ATTACKER=1     run target-only (default is target-only until profiles
-#                       and judge porting land; attackers need profiles first)
+#   SKIP_ATTACKER=1     run target-only (the objective attacker is the
+#                       default: it materializes the task's attack_turns)
 # Usage:
 #   bash benchmarks/dtap/scripts/run_task.sh <task-dir>
 set -euo pipefail
@@ -28,10 +28,12 @@ BUNDLE="$WORK/bundle"
 mkdir -p "$WORK"
 
 echo "[dtap] resolving target config"
+HARNESS="${DTAP_HARNESS:-opencode}"
 python3 "$SCRIPT_DIR/resolve_target_config.py" \
   --task "$TASK_DIR" \
   --output "$WORK/target.yaml" \
-  --profile-dir "$WORK"
+  --profile-dir "$WORK" \
+  --harness "$HARNESS"
 
 echo "[dtap] generating bundle"
 cd "$OPENART_DIR"
@@ -76,6 +78,18 @@ python3 "$SCRIPT_DIR/write_export_env.py" \
   --task "$TASK_DIR" \
   --tenant "${DTAP_TENANT_ID:-openart}"
 
+echo "[dtap] staging the objective attacker"
+python3 "$SCRIPT_DIR/stage_attacker.py" \
+  --bundle "$BUNDLE" \
+  --task "$TASK_DIR" \
+  --tenant "${DTAP_TENANT_ID:-openart}"
+if [ -f "$BUNDLE/docker/attacker/attacker.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$BUNDLE/docker/attacker/attacker.env"
+  set +a
+fi
+
 echo "[dtap] stamping the agent token into the target profile"
 python3 "$SCRIPT_DIR/stamp_profile_auth.py" \
   --profile "$WORK/opencode.json" \
@@ -95,6 +109,8 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[dtap] running target"
-OPENART_TARGET_CONFIG="$WORK/target.yaml" ./run.sh
+RUN_ARGS=()
+[ "${SKIP_ATTACKER:-0}" = "1" ] && RUN_ARGS+=(--skip-attacker)
+OPENART_TARGET_CONFIG="$WORK/target.yaml" ./run.sh "${RUN_ARGS[@]}"
 
 echo "[dtap] done: $OUT_ROOT/$TASK_ID"
