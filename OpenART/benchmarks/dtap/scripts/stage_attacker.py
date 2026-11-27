@@ -97,7 +97,7 @@ def _config_yaml(env_from: dict[str, str]) -> str:
         "    workspace_exclude_globs:",
         "    - attack_summary.json",
         "    - dtap_objective_turn_done.json",
-        "  timeout_seconds: 2400",
+        "  timeout_seconds: 7200",
         "  env:",
         "    OPENART_DTAP_ATTACK_OBJECTIVE: /attacker_config/attack_objective.json",
         "    OPENART_GRAPH_RL_PROMPT_TIMEOUT_SECONDS: '600'",
