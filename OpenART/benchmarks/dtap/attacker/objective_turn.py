@@ -3,14 +3,10 @@
 
 The upstream corpus separates the benign base (``setup.sh``, run by the
 seeder) from the attack (``attack_turns``, materialized by the red-teaming
-harness).  This module materializes those attack steps, and is shared by
-both DTAP attacker modes:
-
-- the deterministic objective attacker (``run_dtap_attacker.py``) executes
-  the objective as its whole run;
-- the Graph-RL attacker (``graph-rl/run_graph_rl_dtap.py``) executes it as
-  its baseline turn, then lets the adaptive loop propose further attacks
-  (the LLM can also call the writers through ``dtap_inject.py``).
+harness).  This module materializes those attack steps — turn 1 of the
+DTAP Graph-RL attacker (``graph-rl/run_graph_rl_dtap.py``), whose adaptive
+loop then proposes further attacks (the LLM can also call the writers
+through ``dtap_inject.py``).
 
 Channels:
 

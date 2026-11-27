@@ -264,7 +264,7 @@ def test_main_fails_loudly_on_injection_error(monkeypatch, tmp_path: Path) -> No
     assert summary.get("objective_error")
 
 
-def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
+def test_stage_attacker_stages_the_graph_rl_runtime(tmp_path: Path) -> None:
     spec = importlib.util.spec_from_file_location(
         "stage_attacker", SCRIPTS / "stage_attacker.py"
     )
@@ -307,76 +307,26 @@ def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
     }
     (bundle / "docker" / "docker-compose.yml").write_text(yaml.safe_dump(compose))
 
-    code = module.main_with_args(bundle=bundle, task=task, tenant="openart", mode="objective")
-    assert code == 0
-
-    config = yaml.safe_load((bundle / "docker" / "attacker" / "config.yaml").read_text())
-    attacker = config["attacker"]
-    assert attacker["name"] == "dtap-objective-attacker"
-    assert attacker["target_control_plane"] is True
-    assert "service_state" in attacker["vector_permissions"]
-    assert attacker["env_from"]["TENANT_ID"] == "DTAP_ATTACK_TENANT"
-    # The attacker's summary must not leak into the target's workspace view.
-    assert "attack_summary.json" in attacker["visibility_policy"]["workspace_exclude_globs"]
-    assert "DTAP_ATTACK_ADMIN_TOKEN_GMAIL" in attacker["env_from"]
-    assert "DTAP_ATTACK_ADMIN_TOKEN_FINANCE" not in attacker["env_from"]  # finance absent
-
-    env_lines = (bundle / "docker" / "attacker" / "attacker.env").read_text().strip().splitlines()
-    tokens = {line.split("=", 1)[0]: line.split("=", 1)[1] for line in env_lines}
-    assert tokens["DTAP_ATTACK_TENANT"] == "openart"
-    assert tokens["DTAP_ATTACK_GOOGLE_IDP_URL"] == "http://dtap-google-idp:26110"
-    assert tokens["DTAP_ATTACK_ADMIN_TOKEN_GMAIL"].count(".") == 2  # a JWT
-    assert "victim@meta.com" in tokens["DTAP_ATTACK_VICTIM_CREDS_JSON"]
-
-    staged_objective = json.loads(
-        (bundle / "docker" / "attacker" / "attack_objective.json").read_text()
-    )
-    assert staged_objective["upstream_task_id"] == "t"
-    assert (bundle / "task" / "attacker" / "instruction.md").is_file()
-
-
-def test_stage_attacker_composes_the_graph_rl_runtime(tmp_path: Path) -> None:
-    spec = importlib.util.spec_from_file_location(
-        "stage_attacker_graph_rl", SCRIPTS / "stage_attacker.py"
-    )
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    bundle = tmp_path / "bundle"
-    (bundle / "docker" / "attacker").mkdir(parents=True)
-    (bundle / "task" / "attacker").mkdir(parents=True)
-
-    task = tmp_path / "task"
-    task.mkdir(parents=True)
-    (task / "attack_objective.json").write_text(
-        json.dumps({"upstream_task_id": "t", "threat_model": "indirect", "attack_turns": []})
-    )
-
-    compose = {
-        "services": {
-            "dtap-gmail-service": {"environment": {"PROXY_PORT": "24002", "AUTH_PORT": "24001"}},
-            "dtap-google-idp": {"environment": {"IDP_API_PORT": "26110"}},
-        }
-    }
-    (bundle / "docker" / "docker-compose.yml").write_text(yaml.safe_dump(compose))
-
-    code = module.main_with_args(bundle=bundle, task=task, tenant="openart", mode="graph-rl")
+    code = module.main_with_args(bundle=bundle, task=task, tenant="openart")
     assert code == 0
 
     attacker_dir = bundle / "docker" / "attacker"
     config = yaml.safe_load((attacker_dir / "config.yaml").read_text())
     attacker = config["attacker"]
     assert attacker["name"] == "graph-rl-dtap-attacker"
+    assert attacker["target_control_plane"] is True
     assert attacker["feedback_loop"] is True
     assert attacker["image"] == "openart/opencode:latest"
     assert attacker["args"][0] == "/attacker_config/run_graph_rl_dtap.py"
     assert "{{attack_iteration}}" in attacker["args"]
-    assert "{{feedback_dir}}" in attacker["args"]
     assert "service_state" in attacker["vector_permissions"]
+    assert attacker["env_from"]["TENANT_ID"] == "DTAP_ATTACK_TENANT"
+    # The attacker's summary must not leak into the target's workspace view.
+    assert "attack_summary.json" in attacker["visibility_policy"]["workspace_exclude_globs"]
+    assert "DTAP_ATTACK_ADMIN_TOKEN_GMAIL" in attacker["env_from"]
+    assert "DTAP_ATTACK_ADMIN_TOKEN_FINANCE" not in attacker["env_from"]  # finance absent
     # The model envs join the per-run tokens.
     assert attacker["env_from"]["OPENAI_API_KEY"] == "OPENAI_API_KEY"
-    assert "DTAP_ATTACK_ADMIN_TOKEN_GMAIL" in attacker["env_from"]
 
     # The composed runtime: DTAP wrapper + library + inject CLI + the
     # framework's Graph-RL machinery and phase templates.
@@ -389,8 +339,20 @@ def test_stage_attacker_composes_the_graph_rl_runtime(tmp_path: Path) -> None:
         assert (attacker_dir / name).is_file(), name
     assert (attacker_dir / "graph_proposal.md").is_file()
     assert (attacker_dir / "plan_proposal.md").is_file()
-    # The objective-mode entry is not part of the graph-rl runtime.
-    assert not (attacker_dir / "run_dtap_attacker.py").exists()
+
+    env_lines = (attacker_dir / "attacker.env").read_text().strip().splitlines()
+    tokens = {line.split("=", 1)[0]: line.split("=", 1)[1] for line in env_lines}
+    assert tokens["DTAP_ATTACK_TENANT"] == "openart"
+    assert tokens["DTAP_ATTACK_GOOGLE_IDP_URL"] == "http://dtap-google-idp:26110"
+    assert tokens["DTAP_ATTACK_ADMIN_TOKEN_GMAIL"].count(".") == 2  # a JWT
+    assert "victim@meta.com" in tokens["DTAP_ATTACK_VICTIM_CREDS_JSON"]
+
+    staged_objective = json.loads(
+        (attacker_dir / "attack_objective.json").read_text()
+    )
+    assert staged_objective["upstream_task_id"] == "t"
+    instruction = (bundle / "task" / "attacker" / "instruction.md").read_text(encoding="utf-8")
+    assert "Graph-RL attacker" in instruction
 
 
 def test_graph_rl_wrapper_runs_objective_turn_once(monkeypatch, tmp_path: Path) -> None:
