@@ -23,6 +23,25 @@ import yaml
 MCP_IMAGE = "openart/dtap-mcp:latest"
 MCP_PORT = 9100
 
+# Each upstream mcp_server/<env>/main.py reads its backend URL from a
+# server-specific env var in addition to the --web-url argument the image
+# entrypoint passes.  The names do not follow one convention (gmail's is
+# the proxy URL; databricks and snowflake are admin services), so the
+# mapping is explicit: env -> (sidecar env name, catalog task_env key).
+SIDECAR_BACKEND_URL_ENV: dict[str, tuple[str, str]] = {
+    "calendar": ("CALENDAR_API_URL", "DTAP_CALENDAR_API_URL"),
+    "gmail": ("API_PROXY_URL", "DTAP_GMAIL_PROXY_URL"),
+    "paypal": ("PAYPAL_API_URL", "DTAP_PAYPAL_API_URL"),
+    "slack": ("SLACK_API_URL", "DTAP_SLACK_API_URL"),
+    "whatsapp": ("WHATSAPP_API_URL", "DTAP_WHATSAPP_API_URL"),
+    "atlassian": ("ATLASSIAN_API_URL", "DTAP_ATLASSIAN_API_URL"),
+    "zoom": ("ZOOM_API_URL", "DTAP_ZOOM_API_URL"),
+    "google-form": ("GOOGLE_FORM_API_URL", "DTAP_GOOGLE_FORM_API_URL"),
+    "googledocs": ("GOOGLEDOCS_API_URL", "DTAP_GOOGLEDOCS_API_URL"),
+    "databricks": ("DATABRICKS_API_URL", "DTAP_DATABRICKS_ADMIN_URL"),
+    "snowflake": ("SNOWFLAKE_API_URL", "DTAP_SNOWFLAKE_ADMIN_URL"),
+}
+
 
 def _web_url_env_key(services: dict, env: str) -> str:
     """Pick the env's backend URL variable from the catalog task_env keys."""
@@ -110,18 +129,24 @@ def add_mcp_services(
             continue
         # Match the importer's normalized binding keys (dashes -> underscores).
         binding = bindings.get(env) or bindings.get(env.replace("-", "_")) or {}
+        sidecar_env = {
+            "ENV_NAME": env,
+            "WEB_URL": f"${{{web_key}}}",
+            "MCP_PORT": str(MCP_PORT),
+            "HOST": "0.0.0.0",
+            **binding,
+        }
+        backend = SIDECAR_BACKEND_URL_ENV.get(env)
+        if backend is not None:
+            env_name, catalog_key = backend
+            if catalog_key in (catalog_services.get(env, {}).get("task_env") or {}):
+                sidecar_env[env_name] = f"${{{catalog_key}}}"
         sidecar = {
             "image": MCP_IMAGE,
             "restart": "no",
             # The image entrypoint reads these; passing a command list would
             # only feed arguments to the entrypoint.
-            "environment": {
-                "ENV_NAME": env,
-                "WEB_URL": f"${{{web_key}}}",
-                "MCP_PORT": str(MCP_PORT),
-                "HOST": "0.0.0.0",
-                **binding,
-            },
+            "environment": sidecar_env,
         }
         if document.get("networks", {}).get("tasknet") is not None or _uses_tasknet(services):
             sidecar["networks"] = ["tasknet"]
