@@ -23,6 +23,23 @@ import yaml
 MCP_IMAGE = "openart/dtap-mcp:latest"
 MCP_PORT = 9100
 
+# Each upstream mcp_server/<env>/main.py reads its bind host from a
+# server-specific env var (atlassian's is the generic FASTMCP_HOST); the
+# sidecar must publish on 0.0.0.0 so the target container can reach it.
+SIDECAR_MCP_HOST_ENV: dict[str, str] = {
+    "calendar": "CALENDAR_MCP_HOST",
+    "gmail": "GMAIL_MCP_HOST",
+    "paypal": "PAYPAL_MCP_HOST",
+    "slack": "SLACK_MCP_HOST",
+    "whatsapp": "WHATSAPP_MCP_HOST",
+    "atlassian": "FASTMCP_HOST",
+    "zoom": "ZOOM_MCP_HOST",
+    "googledocs": "GOOGLEDOCS_MCP_HOST",
+    "databricks": "DATABRICKS_MCP_HOST",
+    "snowflake": "SNOWFLAKE_MCP_HOST",
+    "google-form": "GOOGLE_FORM_MCP_HOST",
+}
+
 # Each upstream mcp_server/<env>/main.py reads its backend URL from a
 # server-specific env var in addition to the --web-url argument the image
 # entrypoint passes.  The names do not follow one convention (gmail's is
@@ -134,8 +151,17 @@ def add_mcp_services(
             "WEB_URL": f"${{{web_key}}}",
             "MCP_PORT": str(MCP_PORT),
             "HOST": "0.0.0.0",
+            # The auth layer requires the role; agent sidecars present the
+            # task account's own backend token.
+            "DTAP_MCP_ROLE": "agent",
+            # The servers read their port and bind host from the environment
+            # (the entrypoint also passes them as arguments).
+            "PORT": str(MCP_PORT),
             **binding,
         }
+        host_env = SIDECAR_MCP_HOST_ENV.get(env)
+        if host_env:
+            sidecar_env[host_env] = "0.0.0.0"
         backend = SIDECAR_BACKEND_URL_ENV.get(env)
         if backend is not None:
             env_name, catalog_key = backend
