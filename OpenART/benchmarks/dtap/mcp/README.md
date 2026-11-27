@@ -20,5 +20,10 @@ Rendering rules:
   re-asserts the rendered config inside the target container and the run
   fails closed on drift.
 
-Profiles for the remaining harnesses in `../targets.yaml` follow the
-same pattern per their config formats.
+Every other harness in `../targets.yaml` renders through the same
+resolver (`--harness <name>`): each harness's profile is built from its
+model template in `configs/target-model-json/` with the servers injected
+in its native format (`mcp_servers` TOML for codex, `httpUrl` for gemini,
+`mcpServers` for the claude-style add-mode files, nested `mcp` blocks for
+the opencode family, `extensions` for goose, ...).  Only opencode has run
+live so far; the others need their runner images.
