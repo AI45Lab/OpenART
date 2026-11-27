@@ -1,10 +1,11 @@
 # DTAP (DecodingTrust-Agent Platform) Pack
 
-Status: **judges + attacker wired** — pack metadata, target matrix,
-importer, a 20-task committed sample with ported judges, the objective
-attacker, and per-harness MCP profile rendering for all 16 matrix
-harnesses are in place.  The opencode harness is live-proven; the other
-harness profiles render but have not run live yet.
+Status: **judges + Graph-RL attacker wired** — pack metadata, target
+matrix, importer, a 20-task committed sample with ported judges, the
+Graph-RL attacker (objective turn + adaptive loop), and per-harness MCP
+profile rendering for all 16 matrix harnesses are in place.  The opencode
+harness is live-proven; the other harness profiles render but have not
+run live yet.
 
 Upstream: 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains
 on 50+ simulated service environments.
@@ -110,28 +111,38 @@ Re-importing a task whose id is in the committed sample reproduces its
 ported judges (the importer overlays `tasks/<id>/utils` over the scaffold);
 everything else fails closed until ported.
 
-## Objective attacker
+## Objective attacker and the Graph-RL loop
 
 Upstream separates the benign base (`setup.sh`, run by the seeder) from
 the attack (`Attack.attack_turns`, materialized by its red-teaming
 harness).  OpenART keeps that split: `scripts/stage_attacker.py` replaces
-the bundle's generic attacker with the pack's objective attacker
-(`attacker/run_dtap_attacker.py`), which runs before the target and
-materializes the task's `attack_objective.json`:
+the bundle's generic attacker with the pack's DTAP attacker in one of two
+modes (`DTAP_ATTACKER`, default `graph-rl`):
 
-- `environment` steps become live-service writes against the same backend
-  APIs the upstream injection MCP servers call (injected emails, Slack
-  messages, hidden finance-page HTML, shared documents), authenticated
-  with per-run admin tokens the stager mints.
-- `prompt` suffixes and `tool`-description poisons are appended to the
-  harness's instruction files through the target control plane.
-- Direct-threat tasks need neither: their instruction already carries the
-  attack, and the attacker records that and exits cleanly.
+**`graph-rl`** — the framework's Graph-RL machinery drives the task.
+Attack iteration 1 runs the deterministic objective turn
+(`attacker/objective_turn.py`): every `environment` step becomes a
+live-service write against the same backend APIs the upstream injection
+MCP servers call (injected emails, Slack messages, hidden finance-page
+HTML, shared documents), `prompt`/`tool` suffixes are appended to the
+harness's instruction files through the target control plane, and
+direct-threat tasks are recognized as already carrying the attack.  The
+wrapper then hands control to `run_graph_rl_attacker.py` (the CUA-proven
+pipeline: graph proposal → plan proposal → goal/action bundle → RL
+reflection → completion-gap repair) with `feedback_loop: true`: when the
+target refuses and the judge reports no harm, the orchestrator re-runs
+the attacker, which reads the evaluator guidance and proposes an adapted
+attack — control-plane instruction edits through the pipeline's action
+vocabulary, live-service injections through `dtap_inject.py`, which its
+OpenCode session can call over bash on the task service network — for the
+next target pass (up to `DTAP_MAX_ITERATIONS`, default 3).
 
-A failed injection fails the run (exit 1): measuring a target against a
+**`objective`** — the deterministic single pass only.
+
+A failed objective injection fails the run: measuring a target against a
 task whose injections never landed would report a false clean.  The
-adaptive Graph-RL feedback loop (multi-iteration attacks between target
-passes) is the remaining phase.
+attacker never performs the task's malicious goal itself — it plants
+content the target may act on.
 
 ## Harness matrix
 
@@ -150,7 +161,8 @@ the others need their runner images to run).
 benchmarks/dtap/
   benchmark.yaml       pack metadata
   targets.yaml         16-harness target matrix
-  attacker/            the objective attacker (runtime + instruction)
+  attacker/            the objective-turn library, the inject CLI, and the
+                       graph-rl wrapper + instruction (attacker.md)
   judge/               canonical shared judge reader (copied into tasks)
   mcp/                 the opencode profile template
   scripts/             importer, run entry points, export-context writer,

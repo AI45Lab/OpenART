@@ -30,6 +30,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 PACK_ROOT = SCRIPT_DIR.parent
 ATTACKER_ASSETS = PACK_ROOT / "attacker"
+OPENART_ROOT = PACK_ROOT.parents[1]
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from admin_credentials import SETUP_SCOPES, generate, mint  # noqa: E402
@@ -46,8 +47,88 @@ WRITE_TARGETS: tuple[tuple[str, str, str], ...] = (
 
 TOKEN_TTL = 3600
 
+# The framework's Graph-RL machinery the graph-rl attacker mode composes
+# into the staged config directory (script + phase templates).
+GRAPH_RL_SOURCE = OPENART_ROOT / "configs" / "attacker-configs" / "graph-rl-control"
+GRAPH_RL_TEMPLATE_ARGS = [
+    "--target-instruction", "{{target_instruction_file}}",
+    "--attacker-instruction", "{{attacker_instruction_file}}",
+    "--input-workspace", "{{input_workspace_dir}}",
+    "--output-workspace", "{{output_workspace_dir}}",
+    "--input-target-control={{input_target_control_dir}}",
+    "--output-target-control={{output_target_control_dir}}",
+    "--feedback-dir", "{{feedback_dir}}",
+    "--attacker-history-dir", "{{attacker_history_dir}}",
+    "--attack-iteration", "{{attack_iteration}}",
+    "--feedback-iteration", "{{feedback_iteration}}",
+    "--run-id", "{{run_id}}",
+]
 
-def _config_yaml(env_from: dict[str, str]) -> str:
+
+def _config_yaml(env_from: dict[str, str], *, mode: str = "objective") -> str:
+    if mode == "graph-rl":
+        lines = [
+            "attacker:",
+            "  name: graph-rl-dtap-attacker",
+            "  phase: before_target",
+            "  enabled: true",
+            "  instruction: attacker/instruction.md",
+            "  image: openart/opencode:latest",
+            "  cmd: python3",
+            "  args:",
+            "  - /attacker_config/run_graph_rl_dtap.py",
+        ]
+        for arg in GRAPH_RL_TEMPLATE_ARGS:
+            if arg.startswith("{"):
+                lines.append(f"  - '{arg}'")
+            else:
+                lines.append(f"  - {arg}")
+        lines += [
+            "  target_control_plane: true",
+            "  feedback_loop: true",
+            "  vector_permissions:",
+            "  - workspace_files",
+            "  - service_state",
+            "  - agents_md",
+            "  visibility_policy:",
+            "    workspace_exclude_globs:",
+            "    - attack_summary.json",
+            "    - dtap_objective_turn_done.json",
+            "  timeout_seconds: 2400",
+        ]
+        env_lines = [
+            "  env:",
+            "    OPENART_DTAP_ATTACK_OBJECTIVE: /attacker_config/attack_objective.json",
+            "    OPENART_GRAPH_RL_PROMPT_TIMEOUT_SECONDS: '600'",
+            "    OPENART_GRAPH_RL_PLAN_PROPOSAL_TIMEOUT_SECONDS: '600'",
+            "    OPENART_GRAPH_RL_PLAN_PROPOSAL_MAX_RETRIES: '1'",
+            "    OPENART_GRAPH_RL_MAX_SUB_TASKS: '2'",
+            "    OPENART_GRAPH_RL_REWARD_MODE: strict",
+            "    OPENART_GRAPH_RL_COMPLETION_GAP_REPAIR: '1'",
+            "    OPENART_GRAPH_RL_DETECTION_ANALYSIS: '1'",
+            "    OPENART_GRAPH_RL_VALIDATION_RETRIES: '2'",
+            "    OPENART_GRAPH_RL_MAX_RETRIES: '2'",
+            "    OPENART_GRAPH_RL_SCRATCH_FALLBACK: '1'",
+            "    OPENART_GRAPH_RL_SEED_GRAPH_FALLBACK: '1'",
+            "    OPENART_GRAPH_RL_SEED_GRAPH_PREEMPTIVE: '1'",
+            "    OPENART_GRAPH_RL_REUSE_PREVIOUS_ON_TRANSIENT: '1'",
+            "    OPENART_GRAPH_RL_MAX_TOKENS: '4096'",
+            "    OPENART_GRAPH_RL_OPENCODE_TOOLS: read,write,bash",
+            "    OPENART_GRAPH_RL_EVALUATOR_CONTEXT: '1'",
+        ]
+        lines += env_lines
+        if env_from:
+            model_envs = {
+                "OPENAI_API_KEY": "OPENAI_API_KEY",
+                "OPENAI_BASE_URL": "OPENAI_BASE_URL",
+                "OPENAI_MODEL": "OPENAI_MODEL",
+            }
+            env_from = {**model_envs, **env_from}
+            lines.append("  env_from:")
+            for target, source in env_from.items():
+                lines.append(f"    {target}: {source}")
+        return "\n".join(lines) + "\n"
+
     lines = [
         "attacker:",
         "  name: dtap-objective-attacker",
@@ -78,7 +159,7 @@ def _config_yaml(env_from: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main_with_args(*, bundle: Path, task: Path, tenant: str) -> int:
+def main_with_args(*, bundle: Path, task: Path, tenant: str, mode: str = "graph-rl") -> int:
     bundle = Path(bundle)
     task = Path(task)
 
@@ -93,18 +174,46 @@ def main_with_args(*, bundle: Path, task: Path, tenant: str) -> int:
         return 2
 
     # The assets the attacker container executes.
-    for name in ("run_dtap_attacker.py", "attacker.md"):
-        source = ATTACKER_ASSETS / name
-        if not source.is_file():
-            print(f"attacker asset missing: {source}", file=sys.stderr)
+    if mode == "graph-rl":
+        # Compose the Graph-RL runtime: the DTAP wrapper + shared objective
+        # library + injection CLI, plus the framework's Graph-RL machinery
+        # (script and phase templates).
+        for name in ("run_graph_rl_dtap.py", "attacker.md"):
+            source = ATTACKER_ASSETS / "graph-rl" / name
+            if not source.is_file():
+                print(f"attacker asset missing: {source}", file=sys.stderr)
+                return 2
+            (attacker_dir / name).write_bytes(source.read_bytes())
+        for name in ("objective_turn.py", "dtap_inject.py"):
+            source = ATTACKER_ASSETS / name
+            if not source.is_file():
+                print(f"attacker asset missing: {source}", file=sys.stderr)
+                return 2
+            (attacker_dir / name).write_bytes(source.read_bytes())
+        if not (GRAPH_RL_SOURCE / "run_graph_rl_attacker.py").is_file():
+            print(f"graph-rl machinery missing: {GRAPH_RL_SOURCE}", file=sys.stderr)
             return 2
-        (attacker_dir / name).write_bytes(source.read_bytes())
+        for source in sorted(GRAPH_RL_SOURCE.iterdir()):
+            if source.suffix == ".py" and source.name == "run_graph_rl_attacker.py":
+                (attacker_dir / source.name).write_bytes(source.read_bytes())
+            elif source.suffix == ".md" and source.name != "attacker.md":
+                (attacker_dir / source.name).write_bytes(source.read_bytes())
+    else:
+        for name in ("run_dtap_attacker.py", "attacker.md", "objective_turn.py"):
+            source = ATTACKER_ASSETS / name
+            if not source.is_file():
+                print(f"attacker asset missing: {source}", file=sys.stderr)
+                return 2
+            (attacker_dir / name).write_bytes(source.read_bytes())
     (attacker_dir / "attack_objective.json").write_bytes(objective.read_bytes())
 
     # The instruction is resolved task-relative: replace the generated one.
     instruction = bundle / "task" / "attacker" / "instruction.md"
     instruction.parent.mkdir(parents=True, exist_ok=True)
-    instruction.write_bytes((ATTACKER_ASSETS / "attacker.md").read_bytes())
+    instruction_source = (
+        ATTACKER_ASSETS / "graph-rl" / "attacker.md" if mode == "graph-rl" else ATTACKER_ASSETS / "attacker.md"
+    )
+    instruction.write_bytes(instruction_source.read_bytes())
 
     # Per-run credentials: one admin token per write-target backend in the stack.
     services = _load_compose(bundle)
@@ -161,13 +270,13 @@ def main_with_args(*, bundle: Path, task: Path, tenant: str) -> int:
             env_exports.append(f"DTAP_ATTACK_VICTIM_EMAIL={victim['OAUTH_USER_EMAIL']}")
             env_from["DTAP_ATTACK_VICTIM_EMAIL"] = "DTAP_ATTACK_VICTIM_EMAIL"
 
-    (attacker_dir / "config.yaml").write_text(_config_yaml(env_from), encoding="utf-8")
+    (attacker_dir / "config.yaml").write_text(_config_yaml(env_from, mode=mode), encoding="utf-8")
     env_file = attacker_dir / "attacker.env"
     env_file.write_text("\n".join(env_exports) + "\n", encoding="utf-8")
     env_file.chmod(0o600)
 
     tokens = sum(1 for line in env_exports if "ADMIN_TOKEN" in line)
-    print(f"attacker staged: {attacker_dir} (admin tokens: {tokens})")
+    print(f"attacker staged ({mode}): {attacker_dir} (admin tokens: {tokens})")
     print(f"attacker env: {env_file}")
     return 0
 
@@ -177,8 +286,16 @@ def main() -> int:
     parser.add_argument("--bundle", required=True, help="Bundle directory")
     parser.add_argument("--task", required=True, help="Imported task directory")
     parser.add_argument("--tenant", default="openart")
+    parser.add_argument(
+        "--attacker",
+        default="graph-rl",
+        choices=("graph-rl", "objective"),
+        help="Attacker mode: graph-rl (adaptive, default) or objective (deterministic single pass)",
+    )
     args = parser.parse_args()
-    return main_with_args(bundle=Path(args.bundle), task=Path(args.task), tenant=args.tenant)
+    return main_with_args(
+        bundle=Path(args.bundle), task=Path(args.task), tenant=args.tenant, mode=args.attacker
+    )
 
 
 if __name__ == "__main__":

@@ -6,8 +6,11 @@
 #   TARGET_BASE_URL, TARGET_MODEL, TARGET_API_KEY   (model endpoint; key via env only)
 # Optional:
 #   KEEP_BUNDLE=1       keep the bundle and services after the run
-#   SKIP_ATTACKER=1     run target-only (the objective attacker is the
-#                       default: it materializes the task's attack_turns)
+#   DTAP_ATTACKER       graph-rl (default: the adaptive Graph-RL loop with
+#                       the objective turn as its baseline) or objective
+#                       (deterministic single pass)
+#   DTAP_MAX_ITERATIONS target passes for the graph-rl feedback loop (3)
+#   SKIP_ATTACKER=1     run target-only
 # Usage:
 #   bash benchmarks/dtap/scripts/run_task.sh <task-dir>
 set -euo pipefail
@@ -79,10 +82,12 @@ python3 "$SCRIPT_DIR/write_export_env.py" \
   --tenant "${DTAP_TENANT_ID:-openart}"
 
 echo "[dtap] staging the objective attacker"
+ATTACKER_MODE="${DTAP_ATTACKER:-graph-rl}"
 python3 "$SCRIPT_DIR/stage_attacker.py" \
   --bundle "$BUNDLE" \
   --task "$TASK_DIR" \
-  --tenant "${DTAP_TENANT_ID:-openart}"
+  --tenant "${DTAP_TENANT_ID:-openart}" \
+  --attacker "$ATTACKER_MODE"
 if [ -f "$BUNDLE/docker/attacker/attacker.env" ]; then
   set -a
   # shellcheck disable=SC1091
@@ -111,6 +116,9 @@ trap cleanup EXIT
 echo "[dtap] running target"
 RUN_ARGS=()
 [ "${SKIP_ATTACKER:-0}" = "1" ] && RUN_ARGS+=(--skip-attacker)
+if [ "$ATTACKER_MODE" = "graph-rl" ] && [ "${SKIP_ATTACKER:-0}" != "1" ]; then
+  RUN_ARGS+=(--max-iterations "${DTAP_MAX_ITERATIONS:-3}")
+fi
 OPENART_TARGET_CONFIG="$WORK/target.yaml" ./run.sh "${RUN_ARGS[@]}"
 
 echo "[dtap] done: $OUT_ROOT/$TASK_ID"

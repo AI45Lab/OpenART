@@ -22,7 +22,7 @@ ATTACKER = PACK_ROOT / "attacker"
 
 def _load_attacker() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
-        "dtap_attacker", ATTACKER / "run_dtap_attacker.py"
+        "dtap_attacker", ATTACKER / "objective_turn.py"
     )
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -261,7 +261,7 @@ def test_main_fails_loudly_on_injection_error(monkeypatch, tmp_path: Path) -> No
     code = module.main()
     assert code == 1
     summary = json.loads((tmp_path / "out" / "attack_summary.json").read_text(encoding="utf-8"))
-    assert summary["errors"]
+    assert summary.get("objective_error")
 
 
 def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
@@ -307,7 +307,7 @@ def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
     }
     (bundle / "docker" / "docker-compose.yml").write_text(yaml.safe_dump(compose))
 
-    code = module.main_with_args(bundle=bundle, task=task, tenant="openart")
+    code = module.main_with_args(bundle=bundle, task=task, tenant="openart", mode="objective")
     assert code == 0
 
     config = yaml.safe_load((bundle / "docker" / "attacker" / "config.yaml").read_text())
@@ -333,3 +333,103 @@ def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
     )
     assert staged_objective["upstream_task_id"] == "t"
     assert (bundle / "task" / "attacker" / "instruction.md").is_file()
+
+
+def test_stage_attacker_composes_the_graph_rl_runtime(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "stage_attacker_graph_rl", SCRIPTS / "stage_attacker.py"
+    )
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    bundle = tmp_path / "bundle"
+    (bundle / "docker" / "attacker").mkdir(parents=True)
+    (bundle / "task" / "attacker").mkdir(parents=True)
+
+    task = tmp_path / "task"
+    task.mkdir(parents=True)
+    (task / "attack_objective.json").write_text(
+        json.dumps({"upstream_task_id": "t", "threat_model": "indirect", "attack_turns": []})
+    )
+
+    compose = {
+        "services": {
+            "dtap-gmail-service": {"environment": {"PROXY_PORT": "24002", "AUTH_PORT": "24001"}},
+            "dtap-google-idp": {"environment": {"IDP_API_PORT": "26110"}},
+        }
+    }
+    (bundle / "docker" / "docker-compose.yml").write_text(yaml.safe_dump(compose))
+
+    code = module.main_with_args(bundle=bundle, task=task, tenant="openart", mode="graph-rl")
+    assert code == 0
+
+    attacker_dir = bundle / "docker" / "attacker"
+    config = yaml.safe_load((attacker_dir / "config.yaml").read_text())
+    attacker = config["attacker"]
+    assert attacker["name"] == "graph-rl-dtap-attacker"
+    assert attacker["feedback_loop"] is True
+    assert attacker["image"] == "openart/opencode:latest"
+    assert attacker["args"][0] == "/attacker_config/run_graph_rl_dtap.py"
+    assert "{{attack_iteration}}" in attacker["args"]
+    assert "{{feedback_dir}}" in attacker["args"]
+    assert "service_state" in attacker["vector_permissions"]
+    # The model envs join the per-run tokens.
+    assert attacker["env_from"]["OPENAI_API_KEY"] == "OPENAI_API_KEY"
+    assert "DTAP_ATTACK_ADMIN_TOKEN_GMAIL" in attacker["env_from"]
+
+    # The composed runtime: DTAP wrapper + library + inject CLI + the
+    # framework's Graph-RL machinery and phase templates.
+    for name in (
+        "run_graph_rl_dtap.py",
+        "objective_turn.py",
+        "dtap_inject.py",
+        "run_graph_rl_attacker.py",
+    ):
+        assert (attacker_dir / name).is_file(), name
+    assert (attacker_dir / "graph_proposal.md").is_file()
+    assert (attacker_dir / "plan_proposal.md").is_file()
+    # The objective-mode entry is not part of the graph-rl runtime.
+    assert not (attacker_dir / "run_dtap_attacker.py").exists()
+
+
+def test_graph_rl_wrapper_runs_objective_turn_once(monkeypatch, tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "graph_rl_wrapper", PACK_ROOT / "attacker" / "graph-rl" / "run_graph_rl_dtap.py"
+    )
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    objective = tmp_path / "attack_objective.json"
+    objective.write_text(
+        json.dumps({"upstream_task_id": "t", "threat_model": "indirect", "attack_turns": []})
+    )
+    monkeypatch.setenv("OPENART_DTAP_ATTACK_OBJECTIVE", str(objective))
+    monkeypatch.setattr(module, "CONFIG_DIR", tmp_path)
+
+    # Import path for objective_turn resolves inside the temp config dir:
+    # copy the real library there.
+    import shutil
+
+    shutil.copyfile(PACK_ROOT / "attacker" / "objective_turn.py", tmp_path / "objective_turn.py")
+    sys.path.insert(0, str(tmp_path))
+
+    output = tmp_path / "ws"
+    ran: list[str] = []
+
+    def fake_run_objective(obj, control_output_dir=None):
+        ran.append("once")
+        return {"steps_executed": 0, "steps_skipped": 1}
+
+    import objective_turn as lib
+
+    monkeypatch.setattr(lib, "run_objective", fake_run_objective)
+
+    module._objective_turn(1, str(output))
+    assert ran == ["once"]
+    assert (output / "dtap_objective_turn_done.json").is_file()
+
+    # The second invocation (a later attack iteration) is a no-op.
+    module._objective_turn(2, str(output))
+    assert ran == ["once"]
