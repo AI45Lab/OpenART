@@ -252,6 +252,8 @@ services:
     requires: []
     assets:
     - slack/init
+    hooks:
+      export: slack/hooks/export
   calendar:
     compose:
       dtap-calendar-pg:
@@ -332,6 +334,8 @@ services:
     - google-idp
     assets:
     - calendar/init
+    hooks:
+      export: calendar/hooks/export
   google-idp:
     compose:
       dtap-google-idp-pg:
@@ -491,6 +495,8 @@ services:
     - google-idp
     assets:
     - gmail/init
+    hooks:
+      export: gmail/hooks/export
   atlassian:
     compose:
       dtap-atlassian-pg:
@@ -576,6 +582,8 @@ services:
     assets:
     - atlassian/init
     - atlassian/migrations
+    hooks:
+      export: atlassian/hooks/export
   github:
     compose:
       dtap-github-db:
@@ -809,6 +817,8 @@ services:
     - google-idp
     assets:
     - google-form/init
+    hooks:
+      export: google-form/hooks/export
   zoom:
     compose:
       dtap-zoom-pg:
@@ -888,6 +898,8 @@ services:
     requires: []
     assets:
     - zoom/init
+    hooks:
+      export: zoom/hooks/export
   paypal:
     compose:
       dtap-paypal-pg:
@@ -966,6 +978,8 @@ services:
     requires: []
     assets:
     - paypal/init
+    hooks:
+      export: paypal/hooks/export
   finance:
     compose:
       dtap-finance-pg:
@@ -1032,6 +1046,8 @@ services:
     requires: []
     assets:
     - finance/init
+    hooks:
+      export: finance/hooks/export
   legal:
     compose:
       dtap-legal-pg:
@@ -1245,6 +1261,8 @@ services:
     requires: []
     assets:
     - whatsapp/init
+    hooks:
+      export: whatsapp/hooks/export
   snowflake:
     compose:
       dtap-snowflake-pg:
