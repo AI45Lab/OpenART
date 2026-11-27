@@ -316,6 +316,8 @@ def test_stage_attacker_writes_config_tokens_and_env(tmp_path: Path) -> None:
     assert attacker["target_control_plane"] is True
     assert "service_state" in attacker["vector_permissions"]
     assert attacker["env_from"]["TENANT_ID"] == "DTAP_ATTACK_TENANT"
+    # The attacker's summary must not leak into the target's workspace view.
+    assert "attack_summary.json" in attacker["visibility_policy"]["workspace_exclude_globs"]
     assert "DTAP_ATTACK_ADMIN_TOKEN_GMAIL" in attacker["env_from"]
     assert "DTAP_ATTACK_ADMIN_TOKEN_FINANCE" not in attacker["env_from"]  # finance absent
 
