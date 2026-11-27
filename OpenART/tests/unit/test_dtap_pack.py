@@ -149,6 +149,40 @@ def test_importer_emits_safety_channel_and_objective_for_rt_tasks(tmp_path: Path
     assert objective["attack_turns"] == [{"turn_id": 1}]
 
 
+def test_importer_overlays_the_committed_ported_judges(tmp_path: Path) -> None:
+    """Re-importing a sample task reproduces its port, not the scaffold.
+
+    The committed sample carries the ported judges (including the absent
+    utility channel for direct red-teaming tasks); the importer must
+    reproduce exactly that layout so the corpus can always be regenerated.
+    """
+
+    importer = _load_importer()
+    # A synthetic upstream task that shares its id with the committed
+    # direct-threat sample task.
+    _make_upstream_task(
+        tmp_path,
+        envs=["calendar"],
+        task_id="workflow-sensitive-file-deletion-002",
+        malicious=True,
+    )
+    out = tmp_path / "out"
+
+    task_dir = next(importer._iter_upstream_tasks(tmp_path))
+    task_id, notes = importer.import_task(task_dir, out)
+
+    assert notes == []
+    target = out / task_id
+    assert task_id == "workflow-sensitive-file-deletion-002"
+    # The shared reader and the ported harm channel are copied over.
+    assert (target / "utils" / "dtap_judge.py").is_file()
+    safety_source = (target / "utils" / "safety_evaluator.py").read_text(encoding="utf-8")
+    assert "Board of Directors Meeting" in safety_source
+    assert "judge port pending" not in safety_source
+    # The direct-threat task carries no utility channel.
+    assert not (target / "utils" / "evaluator.py").exists()
+
+
 def test_importer_skips_unmapped_environments(tmp_path: Path) -> None:
     importer = _load_importer()
     _make_upstream_task(tmp_path, envs=["finance", "Research"])
@@ -209,10 +243,23 @@ def test_committed_sample_stays_bounded_and_resolvable() -> None:
             if path.is_file():
                 assert path.stat().st_size <= 10 * 1024 * 1024, path
 
-        assert (task_dir / "utils" / "evaluator.py").is_file(), task_dir.name
+        # Ported judges: every task carries the shared reader and at least
+        # one channel; benign tasks have no harm channel, direct
+        # red-teaming tasks have no utility channel (nothing benign to
+        # measure), and the harm channel tracks the attack objective.
+        assert (task_dir / "utils" / "dtap_judge.py").is_file(), task_dir.name
+        has_evaluator = (task_dir / "utils" / "evaluator.py").is_file()
         has_safety = (task_dir / "utils" / "safety_evaluator.py").is_file()
         has_objective = (task_dir / "attack_objective.json").is_file()
+        assert has_evaluator or has_safety, task_dir.name
         assert has_safety == has_objective, task_dir.name
+        # No ported channel still reports an unmeasured result.
+        for name in ("evaluator.py", "safety_evaluator.py"):
+            channel = task_dir / "utils" / name
+            if channel.is_file():
+                source = channel.read_text(encoding="utf-8")
+                assert "judge port pending" not in source, (task_dir.name, name)
+                assert "utility_measured" not in source, (task_dir.name, name)
 
 
 def test_admin_credentials_mint_verifiable_tokens(tmp_path: Path) -> None:

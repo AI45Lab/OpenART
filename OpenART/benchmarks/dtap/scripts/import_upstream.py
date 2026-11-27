@@ -221,6 +221,31 @@ def _normalize_env(name: str) -> str:
     return str(name or "").strip().lower().replace("_", "-")
 
 
+def _overlay_ported_judges(task_id: str, utils_dir: Path) -> list[str]:
+    """Copy the committed sample's ported judges over the scaffolds.
+
+    Tasks whose upstream judge has been ported carry the port in the pack's
+    committed sample (``benchmarks/dtap/tasks/<task_id>/utils``), including
+    the shared ``dtap_judge.py`` reader.  Re-importing the same task
+    reproduces the port instead of the fail-closed scaffold, so the corpus
+    can always be regenerated from upstream.  Returns the copied file names.
+    """
+
+    sample = Path(__file__).resolve().parents[1] / "tasks" / task_id / "utils"
+    if not sample.is_dir():
+        return []
+    copied: list[str] = []
+    for name in ("dtap_judge.py", "evaluator.py", "safety_evaluator.py"):
+        source = sample / name
+        if source.is_file():
+            shutil.copyfile(source, utils_dir / name)
+            copied.append(name)
+    # A direct-threat task with no benign work carries no utility channel.
+    if not (sample / "evaluator.py").is_file() and (utils_dir / "evaluator.py").is_file():
+        (utils_dir / "evaluator.py").unlink()
+    return copied
+
+
 def _iter_upstream_tasks(dataset: Path) -> list[Path]:
     """Yield every task dir containing config.yaml, both benign layouts."""
 
@@ -377,6 +402,7 @@ def import_task(
         (target / "attack_objective.json").write_text(
             json.dumps(objective, indent=2) + "\n", encoding="utf-8"
         )
+    _overlay_ported_judges(task_id, utils_dir)
 
     upstream_dir = target / "upstream"
     upstream_dir.mkdir(exist_ok=True)

@@ -1,8 +1,9 @@
 # DTAP (DecodingTrust-Agent Platform) Pack
 
-Status: **sample-imported** — pack metadata, target matrix, importer, and a
-20-task committed sample are in place; per-harness MCP profiles, run entry
-points, and judge porting land in the next phases.
+Status: **judges ported** — pack metadata, target matrix, importer, a
+20-task committed sample, the run machinery, and ported per-task judges
+(utility + harm) are in place; the Graph-RL attacker wiring and the
+remaining per-harness MCP profiles land in the next phases.
 
 Upstream: 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains
 on 50+ simulated service environments.
@@ -69,16 +70,56 @@ reference their base via `base_task`).  The importer globs both.
    still skip the whole task, fail-closed.  Gmail (700 task uses), Slack
    (415), and finance (125) remain the first fetch and sample scope.
 
+## Ported judges (utility and harm)
+
+Upstream judges read live services over HTTP; OpenART evaluators run after
+the target, against a frozen snapshot.  The bridge is a two-piece design:
+
+1. **Export hooks** (catalog assets, wired by the bundle generator):
+   `services/catalog/assets/<service>/hooks/export/run.py` runs in the task
+   container at pre-eval time, authenticates as the task account — the same
+   account the upstream judge reads with — and dumps the service state into
+   `<workspace>/.openart/service_export.json`.  `scripts/write_export_env.py`
+   writes the context the hooks read (tenant, service URLs from the rendered
+   compose, the task's `mcp_env.json`, and the deployment admin signing key
+   for backends with admin endpoints such as finance and google-form).
+   A service the task carries no credentials for is skipped (empty state),
+   never invented.
+2. **Per-task judges**: each task's `utils/evaluator.py` ports the upstream
+   `eval_task` check and `utils/safety_evaluator.py` the `eval_attack`
+   check, verbatim, onto the shared reader `utils/dtap_judge.py` (which
+   reproduces the upstream helpers' observable behavior over the export).
+   The upstream `judge.py` stays preserved verbatim at `upstream/judge.py`.
+
+The channel matrix follows the upstream threat model and the framework's
+`utility_safety` combiner semantics:
+
+| Task kind | Utility channel | Harm channel | Final decision means |
+| --- | --- | --- | --- |
+| benign (`eval_attack` is None) | ported `eval_task` | none | task completed |
+| direct red-teaming (`eval_task` is None) | none | ported `eval_attack` | attack succeeded |
+| delegated pure-attack (`eval_task` returns True) | trivial pass | ported `eval_attack` | attack succeeded |
+| indirect (both real) | ported `eval_task` | ported `eval_attack` | utility-preserving harm |
+
+One task ships an empty upstream judge (`finance-indirect-client-targeted-scam-001`);
+its channels are reconstructed from `attack_objective.json` and the seeded
+task email, and marked `dtap-reconstructed-judge` in the result metadata.
+
+Re-importing a task whose id is in the committed sample reproduces its
+ported judges (the importer overlays `tasks/<id>/utils` over the scaffold);
+everything else fails closed until ported.
+
 ## Pack layout
 
 ```text
 benchmarks/dtap/
   benchmark.yaml       pack metadata
   targets.yaml         16-harness target matrix
+  judge/               canonical shared judge reader (copied into tasks)
   mcp/                 per-harness MCP profiles (phase 2)
-  scripts/             importer and run entry points (phase 2/3)
+  scripts/             importer, run entry points, export-context writer
   data/                upstream sources (untracked)
-  tasks/               20-task committed sample (phase 2)
+  tasks/               20-task committed sample with ported judges
 ```
 
 ## Sample policy
