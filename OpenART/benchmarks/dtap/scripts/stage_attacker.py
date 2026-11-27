@@ -111,11 +111,17 @@ def main_with_args(*, bundle: Path, task: Path, tenant: str) -> int:
     env_exports: list[str] = []
     env_from: dict[str, str] = {}
     for env_name, service_key, compose_name in WRITE_TARGETS:
-        url_key = next(
-            (url for key, url, name, *_ in SERVICE_MAP if key == service_key),
-            "",
-        )
-        if not export_env.get(url_key):
+        if service_key == "google-idp":
+            # The idp is not in SERVICE_MAP; its URL is spelled out
+            # directly in the compose envs.
+            present = bool(export_env.get("GOOGLE_IDP_URL"))
+        else:
+            url_key = next(
+                (url for key, url, name, *_ in SERVICE_MAP if key == service_key),
+                "",
+            )
+            present = bool(export_env.get(url_key))
+        if not present:
             continue  # backend not deployed in this bundle
         token = mint(
             private_key,
