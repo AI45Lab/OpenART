@@ -163,6 +163,11 @@ def _render_servers_json(services: list[str], shape: str) -> dict:
             out[name] = {"httpUrl": url}
         elif shape == "url_only":
             out[name] = {"url": url}
+        elif shape == "streamable":
+            # openclaw defaults a bare URL to the legacy SSE transport, which
+            # the sidecars do not speak; the explicit transport selects
+            # openclaw's streamable-http client.
+            out[name] = {"transport": "streamable-http", "url": url}
         elif shape == "remote":
             out[name] = {"type": "remote", "url": url, "oauth": False}
         else:
@@ -261,7 +266,7 @@ RENDERERS: dict[str, tuple[object, str]] = {
     "goose": (_render_goose, "replace"),
     "hermes": (lambda s: _render_yaml_harness("hermes", s, shape="url_only", key_path=("mcp_servers",)), "replace"),
     "nanobot": (lambda s: _render_json_harness("nanobot", s, shape="url_only", key_path=("tools", "mcpServers")), "replace"),
-    "openclaw": (lambda s: _render_json_harness("openclaw", s, shape="url_only", key_path=("mcp", "servers")), "replace"),
+    "openclaw": (lambda s: _render_json_harness("openclaw", s, shape="streamable", key_path=("mcp", "servers")), "replace"),
     "claude_code": (lambda s: _render_json_harness("claude_code", s, shape="http", key_path=("mcpServers",), include_model=False), "add"),
     "reasonix": (lambda s: _render_json_harness("reasonix", s, shape="http", key_path=("mcpServers",), include_model=False), "add"),
     "copilot_cli": (lambda s: _render_json_harness("copilot_cli", s, shape="http", key_path=("mcpServers",), include_model=False), "add"),
