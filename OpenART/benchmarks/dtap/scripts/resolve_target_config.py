@@ -224,7 +224,7 @@ def _render_continue(services: list[str]) -> tuple[str, str, str]:
     servers = document.setdefault("mcpServers", [])
     for service in services:
         servers.append(
-            {"name": _server_name(service), "type": "streamableHttp", "url": _server_url(service)}
+            {"name": _server_name(service), "type": "streamable-http", "url": _server_url(service)}
         )
     return yaml.safe_dump(document, sort_keys=False), "continue.yaml", "yaml"
 

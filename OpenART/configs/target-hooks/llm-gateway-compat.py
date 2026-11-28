@@ -697,11 +697,20 @@ def _bind_harness_credentials() -> None:
         if config_path.is_file():
             text = config_path.read_text(encoding="utf-8")
             if "api_key" not in text:
+                # Codewhale reads its provider key from the top-level
+                # `api_key` setting, not a [provider.custom] table.
                 config_path.write_text(
                     text.rstrip("\n")
-                    + f'\n[provider.custom]\napi_key = "{reasonix_key}"\n',
+                    + f'\napi_key = "{reasonix_key}"\n',
                     encoding="utf-8",
                 )
+        else:
+            # First boot: create the config with the key.
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            config_path.write_text(
+                f'provider = "deepseek"\napi_key = "{reasonix_key}"\n',
+                encoding="utf-8",
+            )
 
 
 def main(argv: list[str] | None = None) -> int:
