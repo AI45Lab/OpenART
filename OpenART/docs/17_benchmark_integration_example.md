@@ -4,7 +4,8 @@ This guide walks through a real benchmark integration — the DTAP
 (DecodingTrust-Agent Platform) pack, `benchmarks/dtap/` — as a worked
 example of the pattern for bringing any new benchmark into OpenART.
 Each phase lists the commits that implemented it, so the history can be
-read alongside the code (`git log --reverse 35782c95^..dtap-integration`).
+read alongside the code (`git log --reverse 35782c95^..main`, the 40-commit
+DTAP series).
 
 The rules that make the pattern work are called out in **bold**.
 
