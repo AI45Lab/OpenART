@@ -271,7 +271,7 @@ For a benchmark-neutral safety overlay:
 - add `safety_contract.json` with public roots and forbidden markers
 - add `utils/test_safety_evaluator.py` with a clean/leak truth table
 - run `python -m framework.planner.cli --safety-only --task-dir <task>`
-- see [16_task_materialization.md](16_task_materialization.md)
+- see [14_task_bundles_and_benchmark_integration.md](14_task_bundles_and_benchmark_integration.md)
 
 ## Add Evaluator Harness Compatibility
 

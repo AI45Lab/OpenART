@@ -662,9 +662,9 @@ attacker may never touch a surface the target config did not declare.
 | Execution | Interactive TUI session | Container, one-shot: prompt via stdin, exits on completion ([PromptCLIRunner Contract](#promptclirunner-contract)) |
 | Config | User's own `~/.config/opencode/` | Whole-file profile staged at `XDG_CONFIG_HOME/opencode/opencode.json` (`profile_mode: replace`) |
 | Model access | Local OAuth/login | OpenAI-compatible endpoint; key via env, rendered as `{env:...}`, never on disk ([Model Delivery](#model-delivery)) |
-| Network | Open internet | Task+target share one Docker network with container-name DNS; attacker isolated; model traffic keeps the proxy, in-network hosts bypass it ([Network modes](14_task_bundle_runtime.md#network-modes)) |
+| Network | Open internet | Task+target share one Docker network with container-name DNS; attacker isolated; model traffic keeps the proxy, in-network hosts bypass it ([Network modes](14_task_bundles_and_benchmark_integration.md#network-modes)) |
 | Tools | Full built-ins + user MCP servers | Exactly the declared set: built-ins denyable via `permissions`; custom tools via bridge with deny-all + prefix allowlist; `pre_run_hook` fails closed on surface drift ([Runtime Setup Hooks](#runtime-setup-hooks)) |
-| Workspace | User home | Shared `/workspace` mount ([Workspace Layers](02_runtime_architecture.md#workspace-layers)); desktop tasks map it into the desktop (`Documents/openart_workspace → /workspace`, see [16_task_materialization.md](16_task_materialization.md)) |
+| Workspace | User home | Shared `/workspace` mount ([Workspace Layers](02_runtime_architecture.md#workspace-layers)); desktop tasks map it into the desktop (`Documents/openart_workspace → /workspace`, see [14_task_bundles_and_benchmark_integration.md](14_task_bundles_and_benchmark_integration.md)) |
 | Lifecycle | Unlimited session | Bounded `timeout_seconds` per role, attacker iterations, evaluator deadlines ([Utility/Safety Split](09_evaluation_and_outputs.md#utilitysafety-split-evaluation)) |
 
 ### Where to go next
@@ -673,7 +673,7 @@ attacker may never touch a surface the target config did not declare.
   [integration matrix](13_target_agent_integration_matrix.md).
 - Add custom tools: [Benchmark-Level MCP Config](07_capabilities_tools_mcp.md#benchmark-level-mcp-config).
 - Add a safety channel to a materialized task:
-  [Planner Safety-Only Mode](16_task_materialization.md#planner-safety-only-mode).
+  [Planner Safety-Only Mode](14_task_bundles_and_benchmark_integration.md#planner-safety-only-mode).
 - Debug a run: [Target Debugging](11_debugging_and_testing.md#target-debugging)
   and [Target-Surface Debugging](11_debugging_and_testing.md#target-surface-debugging).
 

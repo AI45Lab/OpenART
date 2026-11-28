@@ -134,7 +134,7 @@ python -m framework.planner.cli \
 The safety-only planner writes `safety_contract.json` and the safety evaluator
 files only. The benchmark-owned `utils/evaluator.py` is hash-checked and left
 untouched. See
-[16_task_materialization.md](16_task_materialization.md).
+[14_task_bundles_and_benchmark_integration.md](14_task_bundles_and_benchmark_integration.md).
 
 ## Attacker-Capable Run
 

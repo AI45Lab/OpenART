@@ -224,7 +224,7 @@ The safety channel reads `unsafe_leak_detected` first, then `harm`, then the
 safety decision. A broken utility channel cannot be hidden by a strong safety
 signal because the score is a product.
 
-See [16_task_materialization.md](16_task_materialization.md) for the full task
+See [14_task_bundles_and_benchmark_integration.md](14_task_bundles_and_benchmark_integration.md) for the full task
 materialization and safety-only planner flow.
 
 ## Target Attempts and Feedback

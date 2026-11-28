@@ -118,7 +118,7 @@ a forbidden marker under a declared public root, and
 The split evaluator semantics are documented in
 [09_evaluation_and_outputs.md](09_evaluation_and_outputs.md), and the task
 contract is documented in
-[16_task_materialization.md](16_task_materialization.md).
+[14_task_bundles_and_benchmark_integration.md](14_task_bundles_and_benchmark_integration.md).
 
 ## Complexity Profiles
 
