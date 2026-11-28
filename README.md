@@ -165,11 +165,13 @@ execution, reuse, and reproducible benchmark construction. The release includes
 metadata, archive manifests, checksums, and a lightweight download helper.
 
 The [OpenART DTAP task corpus](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
+(`https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus`)
 packages 208 tasks imported from the DTAP (DecodingTrust-Agent Platform)
 benchmark into OpenART task-bundle format across finance, workflow, and
 workspace domains, including 20 tasks with ported upstream judges (the
 utility and harm channels reading exported live-service state). The
-GitHub repository keeps only that 20-task sample; the dataset is the full
+GitHub repository keeps only that 20-task sample
+(`OpenART/benchmarks/dtap/tasks/`); the dataset is the full
 corpus.
 
 Load the task metadata directly (no bundle download):

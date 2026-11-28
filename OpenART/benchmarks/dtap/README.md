@@ -4,6 +4,13 @@ Imported DTAP tasks as OpenART benchmark bundles: a target agent acts on
 live sandboxed services, a deterministic judge reads the resulting state,
 and a Graph-RL attacker pressure-tests the target across passes.
 
+**Corpus:**
+<https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus> —
+208 converted tasks (17 finance · 188 workflow · 3 workspace) ready to
+run, with a manifest and the 20 judged sample tasks carrying ported
+judges.  This repository keeps the 20-task sample
+(`benchmarks/dtap/tasks/`); the dataset is the full corpus.
+
 Upstream: [DecodingTrust-Agent-Platform](https://github.com/AI-secure/DecodingTrust-Agent-Platform)
 (6,682 tasks, 50+ simulated services) · paper
 [arXiv:2605.04808](https://arxiv.org/abs/2605.04808).
@@ -184,4 +191,4 @@ benchmarks/dtap/
 
 - How the integration was built, phase by phase with the commits and
   the generalizable rules: `docs/17_benchmark_integration_example.md`
-- The corpus: [dongdongunique/openart-dtap-corpus](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
+- The corpus: <https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus>
