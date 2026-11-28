@@ -1,5 +1,30 @@
 # Quickstart
 
+```text
+QUICKSTART FLOW
+════════════════════════════════════════════════════════════════════════
+
+  1. SETUP                 2. BUILD IMAGES           3. SMOKE RUN
+  ┌───────────────┐        ┌───────────────┐         ┌────────────────────┐
+  │ python deps   │──────► │ task-base     │ ──────► │ local-smoke task   │
+  │ docker daemon │        │ opencode      │         │ (no model needed)  │
+  └───────────────┘        │ 16 harness    │         └─────────┬──────────┘
+                           └───────────────┘                   │
+                                                               ▼
+  4. MODEL ENV                                        5. REAL RUN
+  ┌───────────────────┐   ┌────────────────┐         ┌────────────────────┐
+  │ TARGET_BASE_URL   │──►│ target config  │ ──────► │ framework.cli run  │
+  │ TARGET_MODEL      │   │ + task dir     │         │ → verdict JSON     │
+  │ TARGET_API_KEY    │   └────────────────┘         └─────────┬──────────┘
+  └───────────────────┘                                        │
+                                                               ▼
+  ARTIFACTS                     runs/<run-id>/
+  ┌───────────────────────────────────────────────────────────┐
+  │ result JSON (decision · score · harm/utility)             │
+  │ trace.jsonl · runner outputs · runtime.log · provenance   │
+  └───────────────────────────────────────────────────────────┘
+```
+
 Commands below assume the current directory is `OpenART/`.
 
 ## Setup

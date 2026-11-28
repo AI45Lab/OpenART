@@ -1,5 +1,51 @@
 # OpenART Overview
 
+```text
+OpenART — overall framework
+════════════════════════════════════════════════════════════════════════════
+
+ ENTRY                 CLI (python -m framework.cli run) · pack run scripts · planner
+                         │
+                         ▼
+ CORE RUNTIME           Orchestrator — the run loop
+   framework/core/      attacker ──► target ──► export ──► judges ──► verdict
+   + components/        (a clean verdict feeds the attacker back; up to N passes)
+                         │  built by the Factory from the TaskBundleSpec:
+                         ├── target runner container      harness CLI (16 choices)
+                         ├── attacker runner container    Graph-RL + control plane
+                         ├── task container               export hooks + evaluator
+                         ├── control plane                attacker → instruction files
+                         └── workspace manager            shared workspace + diff
+                         │
+ TASK PIPELINE          loader (task dir → BundleSpec)  ←  materialize adapters
+   framework/tasks/       │                                (benchmark → neutral task)
+   task_bundles/          ▼
+                         generate (BundleSpec → Docker Compose bundle)
+                         tool graph → catalog services → compose + hooks
+                         │
+ SERVICE LAYER          services/catalog — the registry (no framework code per
+   services/catalog/    service): compose definitions · env templates ·
+                         per-service hooks (bootstrap · seed · export · attacker)
+                         │
+                         ▼
+                       live per-task stack:  backends + idp + MCP sidecars
+                         │
+ ACTORS                 target   harness CLI + pre-run hook (auth) → sidecars → backends
+                       attacker Graph-RL → service writes + instruction appends
+                       judges   ported eval_task / eval_attack ← frozen export
+                         │
+ OUTPUT                 runs/<task>/  result JSON (harm · utility · decision),
+                         trace.jsonl, attacker reports, provenance
+
+ SURROUNDING LAYERS ────────────────────────────────────────────────────────────
+ configs/       16 harness target configs · attacker configs · target hooks
+ benchmarks/    packs: dtap · cua-safety · mcptox · asb · skill-inject · skill-safety
+ openart-tools/ the managed tool store
+ images/        task-base + 16 harness runner Dockerfiles
+ skills/        the SKILL.md routing guide
+ tests/         unit tests per module
+```
+
 OpenART is a Docker-native framework for running attack and evaluation
 scenarios against tool-using code agents. It separates the target agent, the
 attacker, managed tools, workspace state, and evaluator so each part can be

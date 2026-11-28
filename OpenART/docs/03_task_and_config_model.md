@@ -1,5 +1,32 @@
 # Task and Config Model
 
+```text
+RUN SHAPES — what files become what
+══════════════════════════════════════════════════════════════════════
+
+ TASK DIRECTORY (what the task owns)      RUNTIME CONFIGS (per run)
+ ┌─────────────────────────────┐         ┌──────────────────────────┐
+ │ task.md          instruction│         │ target.yaml              │
+ │ workspace/       seed state │         │ attacker.yaml (optional) │
+ │ utils/evaluator.py utility │         │ tool store selection     │
+ │ utils/safety_…   harm      │────────►│ eval strategy            │
+ │ tool_use_graph.json tools  │         └────────────┬─────────────┘
+ │ task_spec.json   provenance│                      │
+ └─────────────┬───────────────┘                      │
+               │            │                         │
+               ▼            │                         ▼
+        tasks/loader        │              OrchestratorFactory
+               │            │                ├── containers
+               ▼            │                ├── control plane
+        TaskBundleSpec ─────┼───────────────►├── evaluators
+        (the one object the  │                └── runners
+         factory consumes)   │
+                            │
+                            ▼
+                 task_bundles.generate → Docker Compose bundle
+                 (tool graph → catalog services → compose + hooks)
+```
+
 This document defines the files that shape an OpenART run: task directories,
 target configs, attacker configs, managed tools, evaluator choices, and run
 outputs.

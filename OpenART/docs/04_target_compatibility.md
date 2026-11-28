@@ -1,5 +1,34 @@
 # Target Compatibility
 
+```text
+TARGET COMPATIBILITY — one contract, 16 harnesses
+══════════════════════════════════════════════════════════════════════
+
+ TARGET CONFIG (target.yaml)
+ ┌────────────────────────────────────────────────────────────┐
+ │ model_integration.binding    provider · key · url · model │
+ └──────────────────────┬─────────────────────────────────────┘
+                        │
+                        ▼
+ MODEL DELIVERY                     ── 3 LAYERS, INDEPENDENT ──
+ ┌──────────────────┐  ┌──────────────────┐  ┌─────────────────────┐
+ │ env_only         │  │ hybrid           │  │ configs (staged     │
+ │ OPENAI_*         │  │ env + config     │  │ files: model + MCP  │
+ │ ANTHROPIC_*      │  │ template         │  │ profile together)   │
+ └──────────────────┘  └──────────────────┘  └─────────────────────┘
+                        │
+                        ▼
+ PROCESS RUNNER (PromptCLIRunner)      TARGET-NATIVE SURFACES
+ ┌────────────────────────────┐       ┌────────────────────────────┐
+ │ prompt transport:          │       │ AGENTS.md · CLAUDE.md ·    │
+ │  stdin (OpenCode, Codex)   │       │ skills · memories · rules  │
+ │  argv  (Claude Code -p)    │       │ attacker edits materialized│
+ │  file (harness-dependent)  │       │ through the control plane  │
+ │ + pre-run hooks:           │       └────────────────────────────┘
+ │  auth · gateway compat     │
+ └────────────────────────────┘
+```
+
 Target compatibility is the set of mechanisms that let OpenART run different
 agent CLIs behind one framework contract.
 

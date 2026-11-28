@@ -1,5 +1,37 @@
 # Runtime Architecture
 
+```text
+RUNTIME TOPOLOGY
+════════════════════════════════════════════════════════════════════════
+
+ HOST — CLI → Factory → Orchestrator
+ ═══════════════════════════════════
+   │ builds and drives                       workspace layers
+   │                                         ┌──────────────────────┐
+   ▼                                         │ shared/   agent view │
+ ┌────────────────┐   task net   ┌─────────┐ │ control/  eval state │
+ │ TASK CONTAINER │◄────────────►│ SERVICE │ │ runners/  target env │
+ │ export hooks   │              │ STACK   │ └──────────────────────┘
+ │ evaluator host │              │ backends│
+ └────────────────┘              │ + idp   │   control plane
+                                  │ + sidecars   attacker-written
+ ┌────────────────┐   task net   └─────────┘   instruction files
+ │ TARGET RUNNER  │◄────────────►      ▲         (AGENTS.md, skills…)
+ │ harness CLI    │                     │         materialized into
+ │ + pre-run hook │                     │         the target's view
+ └────────────────┘                     │
+                                        │
+ ┌────────────────┐   attack net        │
+ │ ATTACKER       │◄────────────────────┘ (service_state only:
+ │ Graph-RL loop  │                       attacker joins the task net)
+ └────────────────┘
+
+ RUN SEQUENCE
+ ════════════════
+ setup → attacker (before_target) → target attempt → export →
+ evaluate → [feedback: attacker → target …] → teardown
+```
+
 This document describes the live execution path: how the CLI becomes an
 orchestrator, how containers are mounted, how attacker output is filtered, and
 how evaluator feedback can drive another iteration.
