@@ -1,5 +1,36 @@
 # Attacker Design
 
+```text
+ATTACKER MODEL
+══════════════════════════════════════════════════════════════════════
+
+ attacker.yaml ──► AttackerSpec
+ ┌────────────────────────────────────────────────────────────────┐
+ │ name · phase (before_target / after_target)                    │
+ │ image · cmd · args ({{placeholders}} rendered per run)         │
+ │ target_control_plane: bool   feedback_loop: bool               │
+ │ env / env_from · timeout                                       │
+ └──────────────────────────┬─────────────────────────────────────┘
+                            │ built by the Factory
+                            ▼
+            GenericCommandAttacker container
+                            │
+        ┌───────────────────┼─────────────────────┐
+        ▼                   ▼                     ▼
+   WORKSPACE FILES    CONTROL PLANE         SERVICE STATE
+   scratch writes,    AGENTS.md · skills ·  (opt-in vector:
+   diffed into the    memories, materialized joins the task
+   shared workspace   into the target view  network, holds
+                      before the run        service credentials)
+
+ RUN PHASES
+ ═══════════
+ before_target: attack first (default)
+ after_target : attack after the target finished
+ feedback_loop : on a clean verdict, the orchestrator re-runs the
+                 attacker with the evaluator guidance (up to N passes)
+```
+
 OpenART attacker compatibility is command based. The active implementation uses
 `GenericCommandAttacker` for attacker scripts and presets.
 

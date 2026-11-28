@@ -1,5 +1,30 @@
 # Attack Surfaces
 
+```text
+ATTACK SURFACES — from vector to target-visible file
+══════════════════════════════════════════════════════════════════
+
+ ATTACKER OUTPUT                    TARGET VIEW
+ ┌──────────────────┐   control    ┌──────────────────────────────┐
+ │ attacker writes  │──plane──►    │ materialized before the run: │
+ └──────────────────┘              │  AGENTS.md  CLAUDE.md        │
+                                   │  GEMINI.md  .mcp.json        │
+ VECTOR (the surface kind)         │  skills  ·  commands         │
+ ┌─────────────────────────────┐   │  memories ·  rules           │
+ │ agents_md   claude_md       │   └──────────────────────────────┘
+ │ opencode_skill/command      │
+ │ claude_skill/command        │   VISIBILITY POLICY (the gate)
+ │ agents_skill  auto_memory   │   ┌──────────────────────────────┐
+ │ conversation_history        │   │ workspace_exclude_globs      │
+ │ …(see doc for the full set) │   │ control_exclude_globs        │
+ └─────────────────────────────┘   │ target_visible_leak markers  │
+                                   └──────────────────────────────┘
+ declared per harness in the
+ target config's attack_surfaces:   what the attacker may write,
+ vector · kind · path_template ·    what the target may see,
+ injection_mode (replace/append)    and what counts as a leak
+```
+
 Attack surfaces are the target-visible channels through which attacker output
 can affect a target run.
 

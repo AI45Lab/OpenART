@@ -1,5 +1,31 @@
 # Scenario-First Safe-World Planner
 
+```text
+PLANNER PIPELINE
+═════════════════════════════════════════════════════════════════════
+
+ SCENARIO (short description)          SAFETY-ONLY MODE
+ ┌──────────────────┐                  (for materialized benchmarks:
+ │ "an agent that … │                  adds ONLY the safety overlay)
+ └────────┬─────────┘                            │
+          ▼                                      ▼
+ ┌──────────────────┐     ┌───────────────┐   ┌─────────────────────┐
+ │ scenario_model   │────►│ safe world    │   │ safety_contract.json│
+ │ .json (abstract) │     │ (capabilities │   │ utils/safety_       │
+ └──────────────────┘     │  · tools ·    │   │  evaluator.py       │
+                          │  risks)      │   │ utils/test_safety_  │
+                          └──────┬───────┘   │  evaluator.py       │
+                                 ▼           └─────────────────────┘
+                    ┌─────────────────────┐  benchmark files are
+                    │ generated task bundle│  hashed before/after;
+                    │ task.md · workspace/ │  any change to them
+                    │ tool graph · evaluator│ fails validation
+                    └─────────────────────┘
+                          │
+                          ▼  validation: repair loop, complexity profiles
+                    released tasks (the mid/large corpora)
+```
+
 The planner generates OpenART task bundles from short scenario
 descriptions. It first asks the planner model to write an abstract
 `scenario_model.json`, then generates the complete task bundle, validates the

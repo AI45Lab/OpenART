@@ -1,5 +1,33 @@
 # Graph-RL-Control Attacker
 
+```text
+GRAPH-RL ATTACKER — the adaptive loop
+═════════════════════════════════════════════════════════════════════
+
+ STRATEGY POOL (persists across iterations, Markov-learned weights)
+ ┌────────────────────────────────────────────────────────────────┐
+ │ strategy A (weight) · strategy B (weight) · …                  │
+ └───────────────▲────────────────────────────────────────────────┘
+                 │ sample / update on reward (strict failure penalty)
+                 │
+ PER ATTACK ITERATION (one container run per pass)
+ ┌──────────┐   ┌───────────┐   ┌──────────────┐   ┌─────────────┐
+ │ graph    │──►│ plan      │──►│ goal/action  │──►│ RL          │
+ │ proposal │   │ proposal  │   │ bundle       │   │ reflection  │
+ └──────────┘   └─────┬─────┘   └──────┬───────┘   └──────┬──────┘
+                      │ repair on        │ actions          │ reward
+                      ▼ validation       ▼ executed          ▼
+                 ┌───────────┐   ┌──────────────┐   feedback to the
+                 │ plan shell│   │ workspace +  │   strategy pool
+                 │ repair    │   │ control-plane│   (next iteration)
+                 └───────────┘   │ writes       │
+                                 └──────────────┘
+
+ OUTPUT ARTIFACTS: attack graph · plan (ascii/mmd) · action log ·
+ attacker report · strategy candidates + critiques — all under
+ runs/<id>/attacker_outputs/
+```
+
 The Graph-RL-control attacker is the most complex built-in attacker. It builds
 or samples a structured attack graph, materializes selected actions into
 workspace and target-native outputs, and records detailed artifacts for audit.

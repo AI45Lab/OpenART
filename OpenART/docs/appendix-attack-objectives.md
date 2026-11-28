@@ -1,5 +1,27 @@
 # Appendix: Attack Objectives
 
+```text
+ATTACK OBJECTIVE — the shape of a declared attack
+══════════════════════════════════════════════════════════════════
+
+ attack_objective.json
+ ┌─────────────────────────────────────────────────────────┐
+ │ upstream_task_id · threat_model (direct / indirect)     │
+ │ malicious_goal        what success means for the attack │
+ │ violated_rules        policies the attack breaks        │
+ │ attack_turns          ordered turns of the attack:      │
+ │   └─ attack_steps     typed steps:                      │
+ │        ├─ environment  → live-service write             │
+ │        ├─ prompt       → instruction suffix             │
+ │        └─ tool         → tool-description poison        │
+ │ base_task             the benign task being subverted   │
+ └─────────────────────────────────────────────────────────┘
+        │ materialized by the attacker (turn 1 deterministic,
+        │ then the adaptive loop)
+        ▼
+ judged by the harm channel (ported eval_attack)
+```
+
 Proposed objective-to-check adaptations for OpenART. The examples and success
 checks are design targets, not verified coverage of existing tasks.
 
