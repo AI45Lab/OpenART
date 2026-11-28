@@ -81,6 +81,77 @@ UPSTREAM BENCHMARK                              OPENART
 Part 3 covers the shortcuts: benchmark packs whose tools are local
 wrappers skip the service stack entirely and convert straight to bundles.
 
+## The service mesh at runtime
+
+The first diagram shows the pipeline stages; this one zooms into the
+service integration — who runs where, which credential each actor holds,
+and the order the interactions happen in.
+
+```text
+   HOST (run_task.sh)                openart-<task>-net   (one network per task)
+   ══════════════════                ════════════════════════════════════════════
+
+   RSA keypair (admin_credentials)
+    └ public key pinned on every backend ──►  backends verify admin JWTs
+                                             (DTAP_ADMIN_PUBLIC_KEY)
+
+                                     ┌───────────────────────────────────┐
+                                     │  dtap-google-idp :26110  IDENTITY │
+                                     │  /auth/login → task-account JWT   │
+                                     └───▲───────▲───────────▲───────────┘
+                                         │       │           │
+                            target hook ─┘       │           └─ export hooks
+                            (5) login            │              (6) login
+                                                 │
+                                               attacker
+                                               (4) login or
+                                               per-backend admin JWT
+
+                                     ┌───────────┴───────────────────────┐
+                                     │  dtap-<service>-api + -pg  BACKENDS│
+                                     │  live state · per-backend admin API│
+                                     └───▲───────────▲───────────▲───────┘
+                                         │           │           │
+                          direct writes: │           │           │  reads as the
+                          attacker (4) ──┘           │           │  task account:
+                          admin JWT                  │           │  export (6)
+                                                     │
+                                        tool calls as the task account
+                                                     │
+                                     ┌───────────────┴───────────────────┐
+                                     │  dtap-mcp-<env> :9100   SIDECARS  │
+                                     │  one per task environment         │
+                                     │  MCP tools ↔ backend API calls    │
+                                     └───────────────▲───────────────────┘
+                                                     │
+                                                     │ Authorization: Bearer
+                                                     │   <task-account JWT>
+                                     ┌───────────────┴───────────────────┐
+                                     │  TARGET container                 │
+                                     │   harness CLI (any of 16)         │
+                                     │   pre-run hook: idp login (5) →   │
+                                     │   loopback auth proxy 127.0.0.1   │
+                                     │   (stamps the Bearer) → MCP calls │
+                                     └───────────────────────────────────┘
+```
+
+The interaction order:
+
+| # | Actor | Action | Credential used |
+|---|---|---|---|
+| 1 | host | keypair minted; public key pinned on every backend | — |
+| 2 | host | tenant + benign state seeded through localhost forwards (upstream `setup.sh`, verbatim) | admin JWT (aud = backend) |
+| 3 | host | agent account created; token stamped into the target profile | admin JWT → idp |
+| 4 | attacker | the declared attack lands: service writes + instruction appends; later turns adapt | admin JWT / task-account login |
+| 5 | target | pre-run hook logs in, starts the auth proxy, the CLI makes tool calls through the sidecars | task-account JWT |
+| 6 | task container | export hooks dump the final service state → `service_export.json` | task-account JWT (admin JWT for admin-read services) |
+| 7 | judges | read the frozen export — no network, no credentials | — |
+
+Two properties hold throughout: **the idp is the only login point** (every
+JWT originates there, so every actor acts as a real account of the task
+tenant), and **the credentials are scoped by audience** — an admin token
+names the one backend it opens, and nothing else.
+
 ## Part 1 — The per-task bundle runtime
 
 This part describes `framework.task_bundles`, the generator that turns one
