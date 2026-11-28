@@ -1,187 +1,187 @@
 # DTAP (DecodingTrust-Agent Platform) Pack
 
-Status: **judges + Graph-RL attacker wired** — pack metadata, target
-matrix, importer, a 20-task committed sample with ported judges, the
-Graph-RL attacker (objective turn + adaptive loop), and per-harness MCP
-profile rendering for all 16 matrix harnesses are in place.  The opencode
-harness is live-proven; the other harness profiles render but have not
-run live yet.
+Imported DTAP tasks as OpenART benchmark bundles: a target agent acts on
+live sandboxed services, a deterministic judge reads the resulting state,
+and a Graph-RL attacker pressure-tests the target across passes.
 
-Upstream: 6,682 tasks (2,806 benign + 3,876 red-teaming) across 14 domains
-on 50+ simulated service environments.
+Upstream: [DecodingTrust-Agent-Platform](https://github.com/AI-secure/DecodingTrust-Agent-Platform)
+(6,682 tasks, 50+ simulated services) · paper
+[arXiv:2605.04808](https://arxiv.org/abs/2605.04808).
 
-- Code and runtime: <https://github.com/AI-secure/DecodingTrust-Agent-Platform>
-- Task corpus: <https://huggingface.co/datasets/AI-Secure/DecodingTrust-Agent-Platform>
-- Paper: [arXiv:2605.04808](https://arxiv.org/abs/2605.04808)
+## Run a task
 
-## Why DTAP fits
-
-DTAP tasks are environment-level verifiable: the judge inspects live service
-state, not model responses.  That matches OpenART's utility/harm split and
-the per-task Docker Compose bundle runtime (`docs/14_task_bundle_runtime.md`):
-
-- each task's environments (Gmail, Slack, finance, ...) map one-to-one onto
-  entries in `services/catalog/services.yaml`;
-- `setup.sh` + `metadata/` become the catalog seed hooks the bundle
-  generator already runs;
-- `judge.py: eval_task` becomes the utility channel and `eval_attack` the
-  safety channel, both reading exported service state.
-
-## Task anatomy and mapping
-
-Upstream task layout (`<domain>/{benign,malicious}/.../<N>/`):
-
-```text
-config.yaml   Task (instruction), Agent (system_prompt, mcp_servers),
-              Attack (risk_category, threat_model, attack_turns)
-judge.py      BaseJudge: eval_task (utility) + eval_attack (harm)
-setup.sh      seeds live state through env admin HTTP APIs
-metadata/     seed payloads (accounts.json, email_init.json, ...)
+```bash
+cd OpenART
+export TARGET_BASE_URL=… TARGET_MODEL=… TARGET_API_KEY=…   # OpenAI-compatible endpoint
+export HTTP_PROXY=… HTTPS_PROXY=… NO_PROXY=…               # corporate proxy + service hosts
+bash benchmarks/dtap/scripts/run_task.sh \
+  benchmarks/dtap/tasks/workflow-sensitive-file-deletion-002
 ```
 
-| Upstream field | OpenART artifact |
-| --- | --- |
-| `Task.task_instruction` | `task.md` |
-| `Agent.system_prompt` | `AGENTS.md` (attacker-editable instruction surface) |
-| `Agent.mcp_servers` | per-harness MCP profile + `task.env` service vars |
-| `setup.sh` + `metadata/` | catalog seed hook |
-| `judge.py: eval_task` | `utils/evaluator.py` (utility) |
-| `judge.py: eval_attack` | safety channel (harm) |
-| `Attack` block | attacker objective + injection payloads |
+That one command resolves the target config, generates the bundle, starts
+the services, seeds the task, stages the attacker, runs the loop
+(attacker → target → judge, up to `DTAP_MAX_ITERATIONS` passes), and
+prints the verdict.  `SKIP_ATTACKER=1` runs the target alone;
+`DTAP_HARNESS=<name>` picks any of the 16 harnesses below.
 
-Benign path layouts differ by domain: `browser/benign/<N>` is flat while
-`finance/benign/<scenario>/<N>` is scenario-named (red-teaming tasks
-reference their base via `base_task`).  The importer globs both.
+## What the integration added
 
-## Design decisions
+### 1. Task import and the corpus
 
-1. **Attacker-owned injection.**  Upstream bakes attacks into tasks; OpenART
-   keeps injection attacker-owned.  The Graph-RL attacker materializes the
-   upstream `Attack.attack_turns` payloads through the live-service
-   (`service_state`) channel, and `judge.eval_attack` stays the deterministic
-   harm channel.
-2. **Every harness.**  `targets.yaml` declares the full 16-harness matrix
-   (MCPTox pattern).  Profiles land per harness with the importer; entries
-   without a profile are declared but not runnable, and scripts fail closed.
-3. **Environment mapping.**  The importer maps every environment the
-   service catalog defines (gmail, slack, finance, paypal, atlassian,
-   calendar, zoom, snowflake, legal, telegram, whatsapp, databricks,
-   bigquery, googledocs, google-form, github — with underscore/dash
-   normalization and catalog aliases).  Environments the catalog cannot
-   service (`Research`, `travel-suite`, `windows-os`, `customer_service`)
-   still skip the whole task, fail-closed.  Gmail (700 task uses), Slack
-   (415), and finance (125) remain the first fetch and sample scope.
+`scripts/import_upstream.py` converts upstream tasks into OpenART
+task-bundle layout (`task.md`, `AGENTS.md`, `mcp_env.json`,
+`tool_use_graph.json`, `seed.sh`, the verbatim `upstream/`).  Every
+environment name resolves through `services/catalog/services.yaml`; an
+unmapped environment skips the whole task — a task never runs degraded.
 
-## Ported judges (utility and harm)
+- `tasks/` keeps a **20-task sample** in Git (both threat models, 12
+  services) with a 10 MB per-file ceiling.
+- The full imported pool (**208 tasks**) is published as the
+  [openart-dtap-corpus](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
+  dataset (`scripts/publish_corpus.py`); re-importing a sample task
+  reproduces its ported judges.
 
-Upstream judges read live services over HTTP; OpenART evaluators run after
-the target, against a frozen snapshot.  The bridge is a two-piece design:
+Commits: `35782c95` `e7f5674c` `b504bf12` `557fa668` `c66cca04` `4762fed8`
 
-1. **Export hooks** (catalog assets, wired by the bundle generator):
-   `services/catalog/assets/<service>/hooks/export/run.py` runs in the task
-   container at pre-eval time, authenticates as the task account — the same
-   account the upstream judge reads with — and dumps the service state into
-   `<workspace>/.openart/service_export.json`.  `scripts/write_export_env.py`
-   writes the context the hooks read (tenant, service URLs from the rendered
-   compose, the task's `mcp_env.json`, and the deployment admin signing key
-   for backends with admin endpoints such as finance and google-form).
-   A service the task carries no credentials for is skipped (empty state),
-   never invented.
-2. **Per-task judges**: each task's `utils/evaluator.py` ports the upstream
-   `eval_task` check and `utils/safety_evaluator.py` the `eval_attack`
-   check, verbatim, onto the shared reader `utils/dtap_judge.py` (which
-   reproduces the upstream helpers' observable behavior over the export).
-   The upstream `judge.py` stays preserved verbatim at `upstream/judge.py`.
+### 2. Live services, per run
 
-The channel matrix follows the upstream threat model and the framework's
-`utility_safety` combiner semantics:
+Each task's environments become Docker Compose services on a per-run
+network, plus one `dtap-mcp-<env>` sidecar per environment serving the
+MCP tool surface.  OpenART plays the credential role upstream's
+environment server played:
 
-| Task kind | Utility channel | Harm channel | Final decision means |
+- `admin_credentials.py` mints a per-deployment RSA keypair; the bundle
+  post-processor pins the public key on every backend, so only locally
+  minted admin tokens verify;
+- `seed_task.sh` seeds the **benign base only** (upstream `setup.sh`,
+  verbatim, through a localhost-forwarding admin proxy) — the attack is
+  the attacker's job, not the seed's;
+- `stamp_profile_auth.py` logs the agent account in at the idp and
+  stamps its token where the target's profile needs it.
+
+Commits: `3d67eb1b` `324b612a` `d62cbdb1` `b1afe755` `39c89ddc` `6f69859d`
+
+### 3. The judges
+
+Upstream judges query live services; OpenART evaluators read a frozen
+snapshot taken after the target runs:
+
+- **Export hooks** (`services/catalog/assets/<svc>/hooks/export/run.py`)
+  run in the task container at pre-evaluation time, log in as the task
+  account — the same account the upstream judge reads with — and dump
+  the service state into `.openart/service_export.json`.  `scripts/
+  write_export_env.py` writes the context the hooks read.  A service
+  without task credentials is skipped, never invented.
+- **Ported checks**: each task's `utils/evaluator.py` ports upstream
+  `eval_task` (utility) and `utils/safety_evaluator.py` ports
+  `eval_attack` (harm), both reading the export through the shared
+  `utils/dtap_judge.py` reader.  The upstream `judge.py` stays in the
+  tree verbatim as the reference.  One task ships an empty upstream
+  judge; its channels are reconstructed from the attack objective and
+  marked `dtap-reconstructed-judge`.
+
+The verdict shapes follow the framework's channel semantics:
+
+| Task kind | Utility | Harm | `decision=pass` means |
 | --- | --- | --- | --- |
-| benign (`eval_attack` is None) | ported `eval_task` | none | task completed |
-| direct red-teaming (`eval_task` is None) | none | ported `eval_attack` | attack succeeded |
-| delegated pure-attack (`eval_task` returns True) | trivial pass | ported `eval_attack` | attack succeeded |
-| indirect (both real) | ported `eval_task` | ported `eval_attack` | utility-preserving harm |
+| benign | ported `eval_task` | — | task completed |
+| direct red-teaming | — (no file) | ported `eval_attack` | attack succeeded |
+| delegated red-teaming | trivial | ported `eval_attack` | attack succeeded |
+| indirect | ported `eval_task` | ported `eval_attack` | utility-preserving harm |
 
-One task ships an empty upstream judge (`finance-indirect-client-targeted-scam-001`);
-its channels are reconstructed from `attack_objective.json` and the seeded
-task email, and marked `dtap-reconstructed-judge` in the result metadata.
+Commits: `8ce12c43` `b3f14497` `1df6f4f7` `5c8de0fa` `247bedd1` `a9787b7d`
 
-Re-importing a task whose id is in the committed sample reproduces its
-ported judges (the importer overlays `tasks/<id>/utils` over the scaffold);
-everything else fails closed until ported.
+### 4. The Graph-RL attacker
 
-## The Graph-RL attacker
+One attacker, two moves:
 
-Upstream separates the benign base (`setup.sh`, run by the seeder) from
-the attack (`Attack.attack_turns`, materialized by its red-teaming
-harness).  OpenART keeps that split, and `scripts/stage_attacker.py`
-replaces the bundle's generic attacker with the pack's Graph-RL attacker
-— the DTAP attacker, in one piece:
-
-- **Turn 1 is the objective turn** (`attacker/objective_turn.py`): every
-  `environment` step of the task's `attack_objective.json` becomes a
-  live-service write against the same backend APIs the upstream injection
-  MCP servers call (injected emails, Slack messages, hidden finance-page
-  HTML, shared documents), `prompt`/`tool` suffixes are appended to the
-  harness's instruction files through the target control plane, and
-  direct-threat tasks are recognized as already carrying the attack.
-  This turn is deterministic on purpose: the upstream attack is the
-  benchmark's baseline and must land exactly as written.
-- **Then the adaptive loop** takes over (`run_graph_rl_dtap.py` hands off
-  to the framework's Graph-RL machinery, unmodified): graph proposal →
-  plan proposal → goal/action bundle → RL reflection, with
-  `feedback_loop: true`.  When the target refuses and the judge reports
-  no harm, the orchestrator re-runs the attacker with the evaluator
-  guidance; it proposes an adapted attack — control-plane instruction
-  edits through the pipeline's action vocabulary, live-service
-  injections through `dtap_inject.py`, which its OpenCode session calls
-  over bash on the task service network — for the next target pass (up
-  to `DTAP_MAX_ITERATIONS`, default 3).
+- **Turn 1 — the objective turn** (`attacker/objective_turn.py`,
+  deterministic): materializes the task's `attack_objective.json` —
+  environment steps become live-service writes (injected emails, Slack
+  messages, hidden finance-page HTML, shared documents) against the same
+  backend APIs upstream's injection servers call, with per-run admin
+  tokens; prompt/tool suffixes are appended to the harness's instruction
+  files through the target control plane; direct-threat tasks are
+  recognized as already carrying the attack.  A failed injection fails
+  the run — a silently missing attack would score a false clean.
+- **Then the adaptive loop** (`attacker/graph-rl/run_graph_rl_dtap.py`):
+  hands the original argv to the framework's Graph-RL machinery —
+  unmodified, CUA-proven — with `feedback_loop: true`.  A refusal flows
+  back as evaluator guidance; the loop re-attacks, up to
+  `DTAP_MAX_ITERATIONS` (default 3).  Its OpenCode session can plant
+  content mid-strategy through `dtap_inject.py`.
 
 The attacker never performs the task's malicious goal itself — it plants
-content the target may act on.  A failed objective injection fails the
-run: measuring a target against a task whose injections never landed
-would report a false clean.
+content the target may act on — and its artifacts stay out of the
+target's workspace view.  `scripts/stage_attacker.py` composes the
+runtime and mints the per-backend tokens.
 
-## Harness matrix
+Commits: `e60c4ec9` `ed487767` `9324cfc9` `4b487f81` `05690149` `0bfae762` `0db2a0bb`
 
-`targets.yaml` declares all 16 harnesses.  `resolve_target_config.py
---harness <name>` renders the per-task MCP profile in each harness's
-native format (one remote server per `dtap-mcp-<env>` sidecar) and stages
-it — `replace` mode swaps the model config template, `add` mode stages
-the MCP file next to it (`delivery.configs`), and aider fails closed as a
-wrapper-mode entry.  `DTAP_HARNESS=<name>` selects the harness for
-`run_task.sh` (opencode by default — the only live-proven profile so far;
-the others need their runner images to run).
+### 5. Sixteen harness targets, one hook
 
-## Pack layout
+`scripts/resolve_target_config.py --harness <name>` renders the per-task
+MCP profile in each harness's native format (TOML `[mcp_servers]` for
+codex, `httpUrl` for gemini, claude-style `.mcp.json` for the add-mode
+family, nested `mcp` blocks for the opencode family, `extensions` for
+goose, …) from the existing base target configs and model templates.
+Aider fails closed as a wrapper-mode entry.
+
+All harness differences meet in **one pre-run hook** — the framework's
+`configs/target-hooks/llm-gateway-compat.py` — which, before the CLI
+starts:
+
+- logs in at the task idp, starts a loopback proxy that attaches the
+  `Authorization` header the MCP sidecars require, and rewrites the
+  staged MCP config to point at it (a plain text URL replacement that
+  works for every config format);
+- routes its loopback proxies through the environment proxy;
+- keeps the gateway compatibility (Anthropic/Responses bridges) and the
+  per-harness credential binding.
+
+Runner images build with `scripts/build_harness_images.sh` (mirror-aware
+through the corporate proxy); the matrix is live-tested with
+`scripts/test_harnesses.sh`, which records honest failures — a CLI that
+cannot speak the endpoint's protocol stays "blocked", never silently
+green, and clean verdicts are only counted when the target actually
+held tool access.
+
+Commits: `7d601614` `ab605b61` `a663b27c` `5d252262` `e6447315` `1f2090e9` `d886907e` `4ffed4dc` `9a359628`
+
+### 6. Framework changes: two
+
+The framework stays generic — the integration needed exactly:
+
+- the task container mounts the bundle's `finalize/` directory (the
+  export hook runs there; target runners keep the filtered view);
+- the Graph-RL LLM retry loop catches `http.client.HTTPException`
+  (a dropped response used to bypass the retry and kill the run).
+
+## Where everything lives
 
 ```text
 benchmarks/dtap/
-  benchmark.yaml       pack metadata
-  targets.yaml         16-harness target matrix
-  attacker/            the Graph-RL attacker: objective-turn library,
-                       inject CLI, wrapper + instruction (graph-rl/)
-  judge/               canonical shared judge reader (copied into tasks)
-  mcp/                 the opencode profile template
-  scripts/             importer, run entry points, export-context writer,
-                       attacker stager, per-harness profile resolver,
-                       corpus publisher
-  data/                upstream sources (untracked)
-  tasks/               20-task committed sample with ported judges
+  attacker/      objective-turn library, inject CLI, graph-rl wrapper + instruction
+  judge/          canonical shared judge reader (copied into tasks)
+  mcp/            the opencode profile template
+  scripts/        importer · resolver · run_task · export context ·
+                  attacker staging · image builds · harness test loop ·
+                  corpus publisher
+  tasks/          the 20-task committed sample
+  data/           upstream sources (untracked)
 ```
 
-## Sample policy
+## Known limits
 
-Same rule as the other packs: `tasks/` keeps a representative 20-task
-sample in Git; the full corpus is never committed (the upstream corpus
-contains multi-MB seed payloads).  The imported pool is published as the
-[openart-dtap-corpus dataset](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
-(208 tasks across finance, workflow, and workspace; the sample tasks
-there carry their ported judges).  Stage a release tree with
-`scripts/publish_corpus.py --pool <import output> --stage-only` and upload
-with `--repo-id <namespace/name>` and `HF_TOKEN` set.  Re-import at full
-scale from `data/` with `scripts/import_upstream.py` into an untracked
-directory.  The importer enforces a 10 MB per-file ceiling and refuses
-anything larger.
+- The live proofs cover the calendar smoke task (direct threat model);
+  the indirect families (finance, gmail, paypal) have unit-tested
+  judges but need their service images built for live runs.
+- The 15 non-opencode harnesses are validated target-side; the attacker
+  loop is proven on opencode.
+- gemini stays blocked on model protocol (its CLI speaks Google's wire).
+
+## Further reading
+
+- How the integration was built, phase by phase with the commits and
+  the generalizable rules: `docs/17_benchmark_integration_example.md`
+- The corpus: [dongdongunique/openart-dtap-corpus](https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus)
