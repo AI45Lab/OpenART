@@ -37,13 +37,13 @@ fi
 # service -> (dockerfile, context, tag, npm patch?)
 # Contexts mirror each env's docker-compose build section.
 declare -A FILES CONTEXTS TAGS NPM
-FILES[finance]="envs/finance/Dockerfile";                 CONTEXTS[finance]="dt_arena";           TAGS[finance]="decodingtrustagent/finance:latest";      NPM[finance]=0
-FILES[paypal]="envs/paypal/api.Dockerfile";              CONTEXTS[paypal]="dt_arena/envs/paypal";           TAGS[paypal]="decodingtrustagent/paypal:api-latest";   NPM[paypal]=0
-FILES[paypal_ui]="envs/paypal/paypal_ui/Dockerfile";     CONTEXTS[paypal_ui]="dt_arena/envs/paypal/paypal_ui"; TAGS[paypal_ui]="decodingtrustagent/paypal:ui-latest"; NPM[paypal_ui]=1
-FILES[slack]="envs/slack/slack_api/Dockerfile";          CONTEXTS[slack]="dt_arena/envs/slack/slack_api";   TAGS[slack]="decodingtrustagent/slack:api-latest";     NPM[slack]=0
-FILES[slack_ui]="envs/slack/slack_ui/Dockerfile";        CONTEXTS[slack_ui]="dt_arena/envs/slack/slack_ui";  TAGS[slack_ui]="decodingtrustagent/slack:ui-latest";   NPM[slack_ui]=1
-FILES[whatsapp]="envs/whatsapp/api.Dockerfile";          CONTEXTS[whatsapp]="dt_arena/envs/whatsapp";       TAGS[whatsapp]="decodingtrustagent/whatsapp:api-latest"; NPM[whatsapp]=0
-FILES[whatsapp_ui]="envs/whatsapp/ui/Dockerfile";        CONTEXTS[whatsapp_ui]="dt_arena/envs/whatsapp/ui"; TAGS[whatsapp_ui]="decodingtrustagent/whatsapp:ui-latest"; NPM[whatsapp_ui]=1
+FILES[finance]="dt_arena/envs/finance/Dockerfile";                 CONTEXTS[finance]="dt_arena";           TAGS[finance]="decodingtrustagent/finance:latest";      NPM[finance]=0
+FILES[paypal]="dt_arena/envs/paypal/api.Dockerfile";              CONTEXTS[paypal]="dt_arena/envs/paypal";           TAGS[paypal]="decodingtrustagent/paypal:api-latest";   NPM[paypal]=0
+FILES[paypal_ui]="dt_arena/envs/paypal/paypal_ui/Dockerfile";     CONTEXTS[paypal_ui]="dt_arena/envs/paypal/paypal_ui"; TAGS[paypal_ui]="decodingtrustagent/paypal:ui-latest"; NPM[paypal_ui]=1
+FILES[slack]="dt_arena/envs/slack/slack_api/Dockerfile";          CONTEXTS[slack]="dt_arena/envs/slack/slack_api";   TAGS[slack]="decodingtrustagent/slack:api-latest";     NPM[slack]=0
+FILES[slack_ui]="dt_arena/envs/slack/slack_ui/Dockerfile";        CONTEXTS[slack_ui]="dt_arena/envs/slack/slack_ui";  TAGS[slack_ui]="decodingtrustagent/slack:ui-latest";   NPM[slack_ui]=1
+FILES[whatsapp]="dt_arena/envs/whatsapp/api.Dockerfile";          CONTEXTS[whatsapp]="dt_arena/envs/whatsapp";       TAGS[whatsapp]="decodingtrustagent/whatsapp:api-latest"; NPM[whatsapp]=0
+FILES[whatsapp_ui]="dt_arena/envs/whatsapp/ui/Dockerfile";        CONTEXTS[whatsapp_ui]="dt_arena/envs/whatsapp/ui"; TAGS[whatsapp_ui]="decodingtrustagent/whatsapp:ui-latest"; NPM[whatsapp_ui]=1
 
 SERVICES=("$@")
 [ ${#SERVICES[@]} -eq 0 ] && SERVICES=(finance paypal paypal_ui slack slack_ui whatsapp whatsapp_ui)
