@@ -25,7 +25,8 @@ fi
 NOPROXY="${NO_PROXY:-localhost,127.0.0.1,.svc,.cluster.local}"
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
 NODE_MIRROR="${NODE_MIRROR:-https://npmmirror.com/mirrors/node}"
-ATTEMPTS="${ATTEMPTS:-2}"
+ATTEMPTS="${ATTEMPTS:-4}"
+BUILD_TIMEOUT="${BUILD_TIMEOUT:-3600}"
 
 ALL_HARNESSES=(
   codex gemini qwen-code continue-cli goose hermes kilo nanobot openclaw
@@ -49,12 +50,13 @@ BUILD_ARGS=(
   --build-arg NPM_REGISTRY="$NPM_REGISTRY"
 )
 
-# Patch: route npm and the `n` node-installer at the reachable mirror.
+# Patch: route npm and the `n` node-installer at the reachable mirror,
+# and give pip the patience this proxy needs (drops mid-download).
 # Inserted right after the last ENV line of the preamble so every later
-# RUN (npm install, n <version>) inherits it.
+# RUN (npm install, n <version>, pip install) inherits it.
 patch_dockerfile() {
   local source="$1" target="$2"
-  awk -v reg="$NPM_REGISTRY" -v mirror="$NODE_MIRROR" '
+  awk -v reg="$NPM_REGISTRY" -v mirror="$NODE_MIRROR" -v ptimeout="${PIP_TIMEOUT:-600}" -v pretries="${PIP_RETRIES:-10}" '
     { lines[NR] = $0 }
     /^ENV / { if (!run_seen) env_at = NR }
     /^RUN / { if (!run_seen) { run_seen = 1; insert_at = env_at ? env_at : NR - 1 } }
@@ -66,6 +68,8 @@ patch_dockerfile() {
           print "ENV npm_config_registry=" reg
           print "ENV NODE_MIRROR=" mirror
           print "ENV N_NODE_MIRROR=" mirror
+          print "ENV PIP_DEFAULT_TIMEOUT=" ptimeout
+          print "ENV PIP_RETRIES=" pretries
         }
       }
     }
@@ -87,7 +91,7 @@ for harness in "${HARNESSES[@]}"; do
   built=0
   for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "[build] openart/$harness:latest (attempt $attempt)"
-    if docker build -t "openart/$harness:latest" "${BUILD_ARGS[@]}" \
+    if timeout "$BUILD_TIMEOUT" docker build -t "openart/$harness:latest" "${BUILD_ARGS[@]}" \
         -f "$patched" "$OPENART_ROOT/images/" > "/tmp/opencode/build-$harness.log" 2>&1; then
       echo "[build] ok: openart/$harness:latest"
       built=1
