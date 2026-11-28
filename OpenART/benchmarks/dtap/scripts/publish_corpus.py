@@ -89,6 +89,28 @@ def stage(pool: Path, staging: Path) -> dict:
         "tasks": entries,
     }
     (staging / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    # The flat task table the dataset viewer is pointed at.  Declaring the
+    # config stops the viewer from sniffing the per-task JSON files
+    # (mcp_env.json, tool_pool.json, ...), which have task-specific shapes
+    # and cannot be cast to one schema.
+    data_dir = staging / "data"
+    data_dir.mkdir(exist_ok=True)
+    with (data_dir / "tasks.jsonl").open("w", encoding="utf-8") as handle:
+        for task in sorted(manifest["tasks"], key=lambda row: row["task_id"]):
+            handle.write(
+                json.dumps(
+                    {
+                        "task_id": task["task_id"],
+                        "domain": task["domain"],
+                        "threat_model": task["threat_model"],
+                        "judges_ported": bool(task["judges_ported"]),
+                        "task_dir": f"{task['task_id']}/",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
     return manifest
 
 
@@ -113,6 +135,12 @@ tags:
 - mcp
 - benchmark
 license: apache-2.0
+configs:
+- config_name: tasks
+  default: true
+  data_files:
+  - split: train
+    path: data/tasks.jsonl
 ---
 
 # OpenART DTAP Task Corpus
