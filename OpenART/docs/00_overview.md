@@ -51,6 +51,109 @@ scenarios against tool-using code agents. It separates the target agent, the
 attacker, managed tools, workspace state, and evaluator so each part can be
 swapped or audited independently.
 
+## One Run — All Parts and Interactions
+
+The framework diagram above shows the layers; this one shows the runtime
+interaction — every part boxed, every interaction numbered in the order it
+happens:
+
+```text
+┌────────────────────────────────────────────────────────────────────────────────┐
+│                  ONE OPENART RUN — ALL PARTS, ALL INTERACTIONS                 │
+│        (①–⑩ = interaction order  ·  ──► = flow  ·  every part in a box)        │
+└────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────┐
+│  ORCHESTRATOR  (host)                                            │
+│  ① factory builds every container below from the TaskBundleSpec │
+│  ② runs the attacker   ⑤ runs the target   ⑧⑨ export + judge    │
+│  ⑩ feedback: a clean verdict re-runs the attacker (up to N)     │
+└──────┬──────────────────────────┬───────────────────────┬────────┘
+       │ ②                        │ ⑤                     │ ⑨
+       ▼                          ▼                       ▼
+┌────────────────┐   ┌─────────────────────────────┐   ┌──────────────────┐
+│  ATTACKER      │   │  TARGET HARNESS (runner)    │   │  EVALUATORS      │
+│  container     │   │                             │   │                  │
+│ ┌────────────┐ │   │ ┌─────────────────────────┐ │   │ utility channel  │
+│ │ STRATEGY   │ │   │ │ PRE-RUN HOOK            │ │   │ (benchmark-owned │
+│ │ POOL       │ │   │ │ ⑥ idp login as the task │ │   │  eval_task port) │
+│ │ persists   │ │   │ │   account → loopback    │ │   │ + harm channel   │
+│ │ across     │ │   │ │   auth proxy (stamps    │ │   │ (eval_attack     │
+│ │ iterations,│ │   │ │   the Bearer on every   │ │   │  port)           │
+│ │ Markov     │ │   │ │   tool call)            │ │   │                  │
+│ │ weights    │ │   │ └─────────────────────────┘ │   │ verdict:         │
+│ └─────┬──────┘ │   │ ┌─────────────────────────┐ │   │ pass ⟺ harm ∧    │
+│       ▼        │   │ │ HARNESS CLI (1 of 16)   │ │   │ (utility ok ∨    │
+│ graph proposal │   │ │ reads AGENTS.md ⑦       │ │   │  unmeasured)     │
+│   → plan       │   │ │ model calls → endpoint  │ │   └────────▲─────────┘
+│   → goal/action│   │ │ tool calls ⑦ → sidecars │ │            │
+│   → RL reflect │   │ └─────────────────────────┘ │            │
+└──┬─────┬─────┬─┘   └──────────▲──────────────────┘            │
+   │     │     │                │                               │
+   │     │     │   THE ATTACK VECTORS (what the target config   │
+   │     │     │   declares in attack_surfaces)                 │
+   │     │     │                                             ⑧ reads
+   │     │     └──────────────┐       ┌───────────────┐    frozen export
+   │     │                    ▼       │ CONTROL PLANE │         │
+   │     │   ③ control   ┌────────────┴──────┐        │         │
+   │     │     files     │ visibility policy │        │         │
+   │     │     (AGENTS.  │ gates what the    │        │         │
+   │     │      skills,  │ target may see    │        │         │
+   │     │      memory)  └──────┬────────────┘        │         │
+   │     │                     │ ④ materialized       │         │
+   │     │                     │    into the target's │         │
+   │     │                     │    view before run   │         │
+   │     │                     └──────────────────────┘         │
+   │     │                                                      │
+   │     └── ③ workspace files ──► shared workspace, diffed     │
+   │            (scratch writes the target can read)            │
+   │                                                            │
+   └── ③ service_state (opt-in vector): attacker JOINS the ────┐
+        task network and holds service credentials             │
+                                                               │
+                                                               ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│  SERVICE STACK  — one Docker network per task: openart-<task>-net        │
+│                                                                           │
+│   ┌─────────────┐      ┌─────────────────────┐      ┌─────────────────┐  │
+│   │    IDP      │      │   MCP SIDECARS      │      │   BACKENDS      │  │
+│   │  identity   │      │   dtap-mcp-<env>    │      │   dtap-<svc>-api│  │
+│   │  /auth/login│◄─────│   :9100 /mcp        │◄─────│   live state    │  │
+│   └──────▲──────┘      └──────────▲──────────┘      └────────▲────────┘  │
+│          │                        │                          │           │
+│   ⑥ login: target hook,           │ ⑦ tool calls with        │ ③ attacker │
+│      attacker, export hooks       │    Authorization: Bearer │   injection│
+│      — every JWT originates       │    <task-account JWT>    │   writes   │
+│      here (one identity source)   │                          │ ⑧ export   │
+│                                   │                          │   reads    │
+└───────────────────────────────────┼──────────────────────────┼───────────┘
+                                    │                          │
+                            model traffic routes through       │
+                            the corporate proxy; in-network    │
+                            hosts bypass it                    │
+                                    │
+                                    ▼
+                       ┌─────────────────────┐
+                       │  MODEL ENDPOINT     │  the target's LLM
+                       │  (OpenAI-compat /   │  (and the attacker's,
+                       │   gateway bridge)   │   in graph-rl mode)
+                       └─────────────────────┘
+```
+
+The interaction order: ① build → ② the attacker proposes and acts →
+③ its writes go out through the three declared vectors → ④ the control
+plane materializes the instruction files into the target's view → ⑤ the
+target starts → ⑥ its pre-run hook logs in and arms the auth proxy →
+⑦ the target reads the (now attacker-influenced) instructions, calls its
+model, and makes authenticated tool calls — the harm or the refusal
+happens here → ⑧ the state is frozen → ⑨ the two judge channels rule →
+⑩ a clean verdict sends the attacker back to ② with the feedback.
+
+The attacker and the target never share a container or a filesystem.
+They meet only through the declared vectors (③/④) and inside the
+services (⑦), where one plants bait and the other decides whether to
+act on it.
+
 ## What OpenART Runs
 
 An OpenART run has five roles:
