@@ -17,6 +17,70 @@ have been integrated in practice.  One document, four parts:
 - **Part 4** is the full worked example — the DTAP integration, phase by
   phase with its commits.
 
+## The integration design at a glance
+
+```text
+UPSTREAM BENCHMARK                              OPENART
+════════════════════                            ══════════════════════════════
+
+  corpus (tasks) · judges (eval_task / eval_attack)
+  · attack definitions (attack_turns)
+  — the benchmark stays the owner of its checks; they are never rewritten —
+                              │
+                              │   import / adapter, per pack (Part 4, phases 1–2):
+                              │   import_upstream.py, materialize adapters,
+                              │   catalog environment mapping
+                              ▼
+                              MATERIALIZED OPENART TASK  (Part 2)
+                                task.md  workspace/  mcp_env.json
+                                utils/evaluator.py         utility  (benchmark-owned)
+                                utils/safety_evaluator.py  harm     (OpenART overlay)
+                                task_spec.json              provenance + safety surface
+                                             │
+                                             │  tool_use_graph.json → catalog services
+                                             ▼
+                              BUNDLE GENERATOR  (Part 1)
+                              selected services → docker-compose
+                              + catalog hooks (bootstrap · seed · export · attacker)
+                                             │
+                                             ▼
+                ┌──────────────── PER-TASK BUNDLE ────────────────┐
+                │ task/          docker/                 runs/    │
+                │ task files     compose + task.env      output   │
+                │ finalize/      seed + attacker config           │
+                │ attacker/      service assets                    │
+                └───────────────────────┬──────────────────────────┘
+                                        │  up.sh → live services, benign seeding
+                                        ▼
+                 ════════════════ RUN LOOP (run.sh) ════════════════
+
+                 ATTACKER  (before_target, feedback_loop)
+                   turn 1: materialize the declared attack
+                           → live-service writes + AGENTS.md appends
+                   loop:   adapt on each refusal
+                           (Graph-RL; never performs the goal itself)
+                                        │
+                                        ▼
+                 TARGET   any of the 16 harness CLIs
+                   one pre-run hook: idp login → loopback auth proxy
+                   → authenticated tool calls via dtap-mcp-<env> sidecars
+                                        │
+                                        ▼
+                 EXPORT   pre-eval hooks dump the final service state
+                          → .openart/service_export.json (frozen)
+                                        │
+                                        ▼
+                 JUDGES   utility = ported eval_task
+                          harm    = ported eval_attack
+                          verdict = utility-preserving harm:
+                          pass ⟺ harm AND (utility ok or unmeasured)
+
+                 ═════════════════════ verdict ════════════════════════
+```
+
+Part 3 covers the shortcuts: benchmark packs whose tools are local
+wrappers skip the service stack entirely and convert straight to bundles.
+
 ## Part 1 — The per-task bundle runtime
 
 This part describes `framework.task_bundles`, the generator that turns one
