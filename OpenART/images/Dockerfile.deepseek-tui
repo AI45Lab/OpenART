@@ -4,7 +4,7 @@ LABEL maintainer="OpenART Framework"
 LABEL description="OpenART runner image with CodeWhale, the current DeepSeek-TUI successor, installed"
 LABEL version="1.0.0"
 
-ARG CODEWHALE_VERSION=latest
+ARG CODEWHALE_VERSION=0.10.3
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONDONTWRITEBYTECODE=1
