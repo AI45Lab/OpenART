@@ -117,10 +117,12 @@ for service in sidecar.get("services", []):
 export_env = json.loads((bundle / "task" / "finalize" / "export_env.json").read_text(encoding="utf-8"))
 idp = str(export_env.get("GOOGLE_IDP_URL") or "")
 
+# Shell-safe single-quoted value: escape any single quotes inside the JSON.
+creds_value = json.dumps(creds).replace("'", "'\\''")
 lines = [
     f"DTAP_MCP_SERVICES={','.join(sidecar.get('services', []))}",
     f"DTAP_MCP_CONFIG={sidecar.get('mcp_config', '')}",
-    f"DTAP_MCP_CREDS={json.dumps(creds)}",
+    f"DTAP_MCP_CREDS='{creds_value}'",
     f"DTAP_MCP_IDP_URL={idp}",
     f"DTAP_MCP_TENANT={tenant}",
 ]
