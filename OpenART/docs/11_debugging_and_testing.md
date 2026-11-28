@@ -1,5 +1,31 @@
 # Debugging and Testing
 
+```text
+DEBUGGING MAP — where to look for what
+═════════════════════════════════════════════════════════════════════
+
+ runs/<run-id>/
+ ├── result JSON                     the verdict + subscores + rationale
+ ├── trace.jsonl                     every event, target and attacker
+ ├── runtime.log                     container lifecycle + timing
+ ├── runner_outputs/target/          stdout · stderr · exit code ·
+ │                                   workspace before/after listings
+ ├── attacker_outputs/<name>/        attacker report · action log ·
+ │                                   strategy artifacts · control files
+ ├── task_container/                 workspace flow + prepared listings
+ ├── evaluation_iterations/          per-iteration results + evaluator
+ │                                   inputs (task + service snapshots)
+ └── workspace/                      shared (agent-visible) · control
+                                     (evaluator/runner state)
+
+ SYMPTOM → FIRST LOOK
+ ═════════════════
+ target did nothing        runner_outputs/target/stdout + stderr
+ attacker crashed          attacker_outputs/<name>/stderr + status
+ verdict looks wrong       evaluator_inputs/ + the export file
+ containers never started  runtime.log (first lines)
+```
+
 This document lists practical commands and artifact checks for OpenART
 development.
 

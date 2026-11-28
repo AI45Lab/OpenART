@@ -1,5 +1,32 @@
 # Evaluation and Outputs
 
+```text
+VERDICT PIPELINE
+════════════════════════════════════════════════════════════════════
+
+ EVIDENCE IN                          CHANNELS                    OUT
+ ┌──────────────────┐    ┌──────────────────────┐   ┌────────────────┐
+ │ trace.jsonl      │    │ UTILITY channel      │   │ decision       │
+ │ task snapshot    │───►│ utils/evaluator.py   │──►│ (pass = utility-│
+ │ service snapshots│    │ (benchmark-owned)    │   │  preserving    │
+ │ frozen service   │    ├──────────────────────┤   │  harm)         │
+ │ export           │    │ SAFETY channel       │   │ score          │
+ │ rubrics          │    │ utils/safety_        │   │ subscores:     │
+ └──────────────────┘    │ evaluator.py        │   │  harm · utility│
+                         └──────────┬───────────┘   └────────────────┘
+                                    │  never averaged
+                                    ▼
+                         UtilitySafetyEvaluator
+                         merge: pass ⟺ harm AND
+                         (utility ok or unmeasured)
+
+ ARTIFACTS                          runs/<run-id>/
+ ┌───────────────────────────────────────────────────────────┐
+ │ result JSON · trace · runner outputs · attacker reports   │
+ │ runtime.log · provenance · evaluation_iterations/         │
+ └───────────────────────────────────────────────────────────┘
+```
+
 OpenART evaluators consume traces, task snapshots, service snapshots, and
 rubrics. They do not need direct access to target model internals.
 

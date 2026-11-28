@@ -1,5 +1,29 @@
 # Managed Tools
 
+```text
+MANAGED TOOL PIPELINE
+════════════════════════════════════════════════════════════════════
+
+ TOOL STORE                    SELECTION                RUNTIME STAGING
+ ┌───────────────────┐        ┌──────────────┐         ┌────────────────┐
+ │ openart-tools/    │  tool  │ tool_use_    │  staged │ executable     │
+ │ tool.<hash>/      │──graph─│ graph.json   │──into──►│ tools + guide  │
+ │  executable tools │        │ (per task)   │  runner │ folders,       │
+ │  guide folders    │        └──────────────┘         │ read-only      │
+ │  tool metadata    │                                 └────────────────┘
+ └───────────────────┘
+        │
+        │  service-backed tools (MCP)
+        ▼
+ ┌───────────────────┐   ┌──────────────────────┐   ┌────────────────┐
+ │ tool name prefix  │──►│ catalog service →   │──►│ MCP sidecar or │
+ │ (dtap. · gitlab.) │   │ compose service     │   │ in-task stdio  │
+ └───────────────────┘   └──────────────────────┘   │ MCP server     │
+                                                   └────────────────┘
+ the target sees one flat tool list (MCP tools/list) — never the
+ service topology behind them
+```
+
 OpenART's tool runtime is the managed tool store. A run can stage executable
 tools and guide-only tool folders from `openart-tools/` into the task, target,
 attacker, and evaluator runtime environment.

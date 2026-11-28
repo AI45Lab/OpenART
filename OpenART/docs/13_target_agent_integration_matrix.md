@@ -1,5 +1,34 @@
 # Target Agent Integration Matrix
 
+```text
+HARNESS MATRIX — 16 targets × how they integrate
+════════════════════════════════════════════════════════════════════
+
+                    profile mode (how the MCP config lands)
+ harness          │ replace (model+MCP in one file) │ add (MCP beside model)
+ ─────────────────┼────────────────────────────────┼─────────────────────
+ opencode  ✅live │ ●                              │
+ kilo             │ ● (opencode format)            │
+ codex            │ ● (TOML mcp_servers)           │
+ gemini           │ ● (httpUrl)                    │
+ qwen-code        │ ●                              │
+ goose            │ ● (extensions)                 │
+ nanobot          │ ●                              │
+ openclaw         │ ●                              │
+ hermes           │ ●                              │
+ continue-cli     │ ●                              │
+ claude-code      │                                │ ● (.mcp.json)
+ reasonix         │                                │ ●
+ copilot-cli      │                                │ ●
+ pi               │                                │ ●
+ oh-my-pi         │                                │ ●
+ deepseek-tui     │                                │ ●
+ aider            │ wrapper mode: no native MCP — fails closed
+
+ ✅live = proven end to end on DTAP; others render + build,
+          validated by the per-harness live test loop
+```
+
 This document tracks config-only target integration candidates from
 [`deepseek-ai/awesome-deepseek-agent`](https://github.com/deepseek-ai/awesome-deepseek-agent).
 The rule for this pass is strict:

@@ -1,5 +1,32 @@
 # Extension Guides
 
+```text
+EXTENSION POINTS — where you can plug in (config first, code last)
+══════════════════════════════════════════════════════════════════
+
+ ┌─ TARGET ─────────────────────────────────────────────────────┐
+ │  add a harness:   configs/target-configs + target-model-json │
+ │  add delivery:    a new env/configs staging combination      │
+ │  add a hook:      configs/target-hooks (pre-run)             │
+ │  add a surface:   attack_surfaces entry in the target config │
+ └──────────────────────────────────────────────────────────────┘
+ ┌─ ATTACK ─────────────────────────────────────────────────────┐
+ │  add an attacker: configs/attacker-configs + a runner script │
+ │  (vectors + visibility policy declare what it may touch)     │
+ └──────────────────────────────────────────────────────────────┘
+ ┌─ TASK / INTEGRATION ─────────────────────────────────────────┐
+ │  add a managed tool: openart-tools store entry               │
+ │  add a service:    services/catalog (compose + hooks, no     │
+ │                    framework code)                            │
+ │  add a benchmark:  benchmarks/<pack>/ (importer · resolver · │
+ │                    run_task.sh · judges) — see doc 14        │
+ └──────────────────────────────────────────────────────────────┘
+ ┌─ EVALUATION ─────────────────────────────────────────────────┐
+ │  add an evaluator: utils/evaluator.py in the task, or a      │
+ │                    new strategy class                        │
+ └──────────────────────────────────────────────────────────────┘
+```
+
 This document gives implementation playbooks for extending OpenART. Prefer
 small config-driven extensions before adding new Python classes.
 
