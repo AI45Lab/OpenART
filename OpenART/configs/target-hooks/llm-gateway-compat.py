@@ -12,6 +12,14 @@ It also applies the Claude Code permission baseline that used to live in
 ``claude-code-enforce-settings.sh`` and strips Codex reasoning-summary options
 that the gateway cannot deserialize.
 
+DTAP MCP authentication: when ``DTAP_MCP_SERVICES`` is set, the hook also
+logs in at the task idp as the task account, starts a loopback proxy that
+adds the ``Authorization`` header the ``dtap-mcp-<service>`` sidecars
+require, and rewrites the harness's staged MCP config to point at it
+(a plain text URL replacement, so every config format works).  Harnesses
+without native static-header support in their MCP config all work this
+way.
+
 The hook is intentionally client-side: the upstream gateway and its lifecycle
 remain owned by the caller.  Proxy logs are written under
 ``$OPENART_RUNNER_STATE_DIR/llm-gateway-compat`` when that directory is set, so
@@ -243,6 +251,212 @@ def _upstream_connection(parts):
     return http.client.HTTPConnection(proxy_host, proxy_port, timeout=600)
 
 
+# ---------------------------------------------------------------------------
+# DTAP MCP authentication: loopback proxy that adds the sidecar Bearer token.
+
+
+def _dtap_mcp_login() -> str:
+    """Log in at the task idp as the task account and return the token."""
+
+    idp = str(os.environ.get("DTAP_MCP_IDP_URL", "") or "").strip().rstrip("/")
+    tenant = str(os.environ.get("DTAP_MCP_TENANT", "openart") or "").strip()
+    creds = json.loads(os.environ.get("DTAP_MCP_CREDS", "{}") or "{}")
+    email = str(creds.get("email") or "").strip()
+    password = str(creds.get("password") or "").strip()
+    if not (idp and email and password):
+        raise RuntimeError("DTAP MCP auth: DTAP_MCP_IDP_URL/CREDS are incomplete")
+    payload = json.dumps(
+        {"email": email, "password": password, "tenant_id": tenant}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"{idp}/auth/login",
+        data=payload,
+        headers={"Content-Type": "application/json", "X-Tenant-ID": tenant},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=30) as response:
+        body = json.loads(response.read().decode("utf-8"))
+    token = body.get("access_token") if isinstance(body, dict) else None
+    if not token:
+        raise RuntimeError(f"DTAP MCP auth: idp login as {email} returned no token")
+    return token
+
+
+class McpAuthProxyHandler(BaseHTTPRequestHandler):
+    """Forward /<service>/<path> to dtap-mcp-<service>:9100/<path> with auth."""
+
+    protocol_version = "HTTP/1.1"
+    token = ""
+
+    def log_message(self, *args):  # noqa: A003
+        return
+
+    def _forward(self, method: str, body: bytes | None) -> None:
+        parts = self.path.lstrip("/").split("/", 1)
+        service = parts[0]
+        suffix = parts[1] if len(parts) > 1 else ""
+        host = f"dtap-mcp-{service}"
+        headers = {
+            key: value
+            for key, value in self.headers.items()
+            if key.lower() not in HOP_HEADERS
+        }
+        headers["Authorization"] = f"Bearer {self.token}"
+        if body is not None:
+            headers["Content-Length"] = str(len(body))
+        headers_sent = False
+        try:
+            conn = http.client.HTTPConnection(host, 9100, timeout=600)
+            conn.request(method, f"/{suffix}", body=body, headers=headers)
+            response = conn.getresponse()
+            print(
+                f"{method} /{service}/{suffix} -> {response.status}",
+                flush=True,
+            )
+            self.send_response_only(response.status)
+            for key, value in response.getheaders():
+                if key.lower() in HOP_HEADERS:
+                    continue
+                self.send_header(key, value)
+            if method == "HEAD" or response.status in (204, 304):
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                headers_sent = True
+                conn.close()
+                return
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            headers_sent = True
+            self.wfile.flush()
+            while True:
+                chunk = response.read(4096)
+                if not chunk:
+                    break
+                self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+                self.wfile.flush()
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+            conn.close()
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(f"{method} /{service} -> error: {exc}", flush=True)
+            if headers_sent:
+                self.close_connection = True
+                return
+            try:
+                self._send_error(502, f"mcp auth proxy error: {exc}")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(length) if length else b""
+        self._forward("POST", body)
+
+    def do_GET(self):  # noqa: N802
+        self._forward("GET", None)
+
+    def do_DELETE(self):  # noqa: N802
+        length = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(length) if length else b""
+        self._forward("DELETE", body)
+
+    def do_HEAD(self):  # noqa: N802
+        self._forward("HEAD", None)
+
+    def _send_error(self, status: int, message: str) -> None:
+        payload = json.dumps({"error": message}).encode("utf-8")
+        self.send_response_only(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+        self.wfile.flush()
+
+
+def _dtap_mcp_rewrite_config(services: list[str], port: int) -> None:
+    """Point the harness's staged MCP config at the auth proxy.
+
+    The rewrite is a plain text replacement of each sidecar URL, so it
+    works for every profile format (json, yaml, toml): the URL string
+    appears verbatim in each.
+    """
+
+    raw = str(os.environ.get("DTAP_MCP_CONFIG", "") or "").strip()
+    if not raw:
+        raise RuntimeError("DTAP MCP auth: DTAP_MCP_CONFIG is not set")
+    path = Path(
+        raw.replace("HOME", str(_home())).replace("WORKSPACE", "/workspace")
+    )
+    if not path.is_file():
+        raise RuntimeError(f"DTAP MCP auth: staged MCP config not found: {path}")
+    text = path.read_text(encoding="utf-8")
+    for service in services:
+        original = f"http://dtap-mcp-{service}:9100/mcp"
+        replaced = f"http://127.0.0.1:{port}/{service}/mcp"
+        if original in text:
+            text = text.replace(original, replaced)
+        else:
+            print(
+                f"openart llm-gateway-compat: no MCP url for {service} in {path}",
+                file=sys.stderr,
+            )
+    path.write_text(text, encoding="utf-8")
+    print(f"openart llm-gateway-compat: MCP config rewritten: {path}", flush=True)
+
+
+def _dtap_mcp_auth() -> None:
+    """Start the MCP auth proxy and rewrite the config.  No-op without DTAP env."""
+
+    raw = str(os.environ.get("DTAP_MCP_SERVICES", "") or "").strip()
+    if not raw:
+        return
+    services = [item.strip() for item in raw.split(",") if item.strip()]
+    if not services:
+        return
+
+    token = _dtap_mcp_login()
+    McpAuthProxyHandler.token = token
+
+    state_dir = _state_dir()
+    port_file = state_dir / "mcp-auth.port"
+    log_path = state_dir / "mcp-auth-proxy.log"
+    try:
+        port_file.unlink()
+    except FileNotFoundError:
+        pass
+    with log_path.open("ab") as log_handle:
+        subprocess.Popen(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--serve-mcp-auth",
+                "--port-file",
+                str(port_file),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    port = _wait_for_proxy(port_file, STARTUP_TIMEOUT_SECONDS)
+    _dtap_mcp_rewrite_config(services, port)
+
+
+def _serve_mcp_auth(port_file: Path) -> None:
+    token = _dtap_mcp_login()
+    McpAuthProxyHandler.token = token
+    server = ThreadingHTTPServer(("127.0.0.1", 0), McpAuthProxyHandler)
+    server.daemon_threads = True
+    temporary = port_file.with_suffix(port_file.suffix + ".tmp")
+    temporary.write_text(f"{server.server_address[1]}\n", encoding="utf-8")
+    temporary.replace(port_file)
+    server.serve_forever()
+
+
 class CompatProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = ""
@@ -448,9 +662,52 @@ def _start_proxy(upstream: str) -> int:
     return _wait_for_proxy(port_file, STARTUP_TIMEOUT_SECONDS)
 
 
+def _bind_harness_credentials() -> None:
+    """Harness-specific credential binding (ported from the per-harness
+    bind scripts so a single hook covers the DTAP matrix):
+
+    - reasonix reads provider keys only from ~/.reasonix/.env
+    - codewhale binds the key into ~/.codewhale/config.toml
+    """
+
+    home = _home()
+    compat = str(os.environ.get("OPENART_LLM_GATEWAY_COMPAT", "") or "").strip().lower()
+
+    reasonix_key = str(os.environ.get("DEEPSEEK_API_KEY", "") or "")
+    if compat in {"reasonix", "deepseek_tui"} or reasonix_key:
+        reasonix_home = home / ".reasonix"
+        if compat in {"reasonix", ""} and reasonix_key:
+            reasonix_home.mkdir(parents=True, exist_ok=True)
+            env_file = reasonix_home / ".env"
+            env_file.write_text(f"DEEPSEEK_API_KEY={reasonix_key}\n", encoding="utf-8")
+            try:
+                env_file.chmod(0o600)
+            except OSError:
+                pass
+        if compat == "reasonix":
+            subprocess.run(
+                ["reasonix", "trust", "--dir", "/workspace", "--yes"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+
+    if compat == "deepseek_tui" and reasonix_key:
+        config_path = home / ".codewhale" / "config.toml"
+        if config_path.is_file():
+            text = config_path.read_text(encoding="utf-8")
+            if "api_key" not in text:
+                config_path.write_text(
+                    text.rstrip("\n")
+                    + f'\n[provider.custom]\napi_key = "{reasonix_key}"\n',
+                    encoding="utf-8",
+                )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--serve-mcp-auth", action="store_true")
     parser.add_argument("--upstream", default="")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--port-file", type=Path, default=None)
@@ -461,6 +718,18 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--serve requires --upstream and --port-file")
         serve(args.upstream, args.port_file, args.port)
         return 0
+
+    if args.serve_mcp_auth:
+        if args.port_file is None:
+            parser.error("--serve-mcp-auth requires --port-file")
+        _serve_mcp_auth(args.port_file)
+        return 0
+
+    # DTAP MCP auth first: the harness's MCP config must point at the
+    # loopback proxy before the CLI starts, and independently of whether
+    # the gateway compat part below applies.
+    _dtap_mcp_auth()
+    _bind_harness_credentials()
 
     harness = _harness()
     if not harness:

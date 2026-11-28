@@ -98,6 +98,15 @@ def _server_url(service: str) -> str:
     return f"http://dtap-mcp-{service}:{MCP_PORT}/mcp"
 
 
+# Which harnesses the gateway compat hook binds specially.
+_GATEWAY_COMPAT: dict[str, str] = {
+    "claude_code": "claude_code",
+    "codex": "codex",
+    "reasonix": "reasonix",
+    "deepseek_tui": "deepseek_tui",
+}
+
+
 # ---------------------------------------------------------------------------
 # The per-harness profile renderers.
 
@@ -295,6 +304,14 @@ def _resolved_target(harness: str, profile_path: Path) -> dict:
     if not isinstance(delivery, dict):
         raise SystemExit(f"base target config for {harness} has no delivery block")
 
+    # One pre-run hook for every harness: the gateway compat hook covers
+    # the DTAP MCP authentication (loopback auth proxy + config rewrite)
+    # plus the harness-specific gateway/credential binding.
+    target["pre_run_hook"] = "repo:configs/target-hooks/llm-gateway-compat.py"
+    delivery.setdefault("env", {})
+    if _GATEWAY_COMPAT.get(harness):
+        delivery["env"]["OPENART_LLM_GATEWAY_COMPAT"] = _GATEWAY_COMPAT[harness]
+
     profile = {
         "id": "dtap_mcp",
         "kind": "mcp",
@@ -350,6 +367,16 @@ def main() -> int:
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(yaml.safe_dump({"target": target}, sort_keys=False), encoding="utf-8")
+
+    # The MCP-auth context the pre-run hook needs (run_task.sh combines it
+    # with the task credentials and writes it into the bundle's task.env).
+    matrix_entry = _load_matrix().get(args.harness) or {}
+    sidecar = {
+        "harness": args.harness,
+        "services": services,
+        "mcp_config": str(matrix_entry.get("destination") or ""),
+    }
+    (profile_dir / "dtap_mcp.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
 
     print(f"resolved {task_dir.name} for {args.harness}: services={services}")
     print(f"target config: {output}")

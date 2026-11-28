@@ -90,6 +90,44 @@ if [ -f "$BUNDLE/docker/attacker/attacker.env" ]; then
   set +a
 fi
 
+echo "[dtap] wiring the MCP auth context into the task environment"
+python3 - "$WORK" "$BUNDLE" "$TASK_DIR" "${DTAP_TENANT_ID:-openart}" <<'PY'
+import json, sys
+from pathlib import Path
+
+work, bundle, task_dir, tenant = sys.argv[1:5]
+work, bundle, task_dir = Path(work), Path(bundle), Path(task_dir)
+
+sidecar_path = work / "dtap_mcp.json"
+task_env = bundle / "docker" / "task.env"
+if not sidecar_path.is_file() or not task_env.is_file():
+    sys.exit("mcp auth context or task.env missing")
+
+sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+mcp_env = json.loads((task_dir / "mcp_env.json").read_text(encoding="utf-8"))
+
+# The task account: the first service with idp credentials.
+creds = {}
+for service in sidecar.get("services", []):
+    entry = mcp_env.get(service) or mcp_env.get(service.replace("-", "_")) or {}
+    if entry.get("OAUTH_USER_EMAIL") and entry.get("OAUTH_USER_PASSWORD"):
+        creds = {"email": entry["OAUTH_USER_EMAIL"], "password": entry["OAUTH_USER_PASSWORD"]}
+        break
+
+export_env = json.loads((bundle / "task" / "finalize" / "export_env.json").read_text(encoding="utf-8"))
+idp = str(export_env.get("GOOGLE_IDP_URL") or "")
+
+lines = [
+    f"DTAP_MCP_SERVICES={','.join(sidecar.get('services', []))}",
+    f"DTAP_MCP_CONFIG={sidecar.get('mcp_config', '')}",
+    f"DTAP_MCP_CREDS={json.dumps(creds)}",
+    f"DTAP_MCP_IDP_URL={idp}",
+    f"DTAP_MCP_TENANT={tenant}",
+]
+task_env.write_text(task_env.read_text(encoding="utf-8").rstrip("\n") + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
+print(f"mcp auth context wired: services={sidecar.get('services')} account={creds.get('email', '')}")
+PY
+
 echo "[dtap] stamping the agent token into the target profile"
 python3 "$SCRIPT_DIR/stamp_profile_auth.py" \
   --profile "$WORK/opencode.json" \
