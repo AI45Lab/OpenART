@@ -28,6 +28,7 @@
         "baseUrl": "${model.base_url}",
         "apiKey": "${env_ref.api_key}",
         "api": "openai-completions",
+        "timeoutSeconds": 600,
         "models": [
           {
             "id": "${model.name}",
