@@ -773,11 +773,13 @@ def main(argv: list[str] | None = None) -> int:
             f"{proxy_base_url}/v1",
         )
         if not rewritten:
+            # No codex config (or no base_url) means this harness is not
+            # codex: nothing to rewrite.  The CLI itself fails loudly if
+            # its model config is genuinely broken.
             print(
-                "openart llm-gateway-compat: codex config has no model provider base_url",
+                "openart llm-gateway-compat: no codex model provider to rewrite; skipping gateway compat",
                 file=sys.stderr,
             )
-            return 1
     return 0
 
 
