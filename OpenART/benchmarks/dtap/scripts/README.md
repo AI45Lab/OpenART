@@ -29,3 +29,14 @@
   generate bundle → add MCP sidecars → `up.sh` → run → `down.sh`
   (`KEEP_BUNDLE=1` keeps the stack).  Requires `TARGET_BASE_URL`,
   `TARGET_MODEL`, and `TARGET_API_KEY`.
+- `build_harness_images.sh` — **implemented.** Builds every harness
+  runner image (`images/Dockerfile.<harness>`) with the corporate
+  proxy settings, npm-mirror patches for node installs, and retries
+  for the flaky proxy.
+- `build_service_images.sh` — **implemented.** Builds the upstream
+  DTAP service images the catalog references for the
+  finance/paypal/slack/whatsapp families (no registry serves the
+  `decodingtrustagent/*` tags): finance, paypal api/ui, slack api/ui,
+  whatsapp api/ui.  Same proxy conventions as the harness builds; the
+  node-based UI Dockerfiles are patched to the npm mirror in a copy,
+  upstream sources stay untouched.
