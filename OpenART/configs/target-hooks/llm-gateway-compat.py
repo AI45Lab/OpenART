@@ -194,6 +194,55 @@ def _should_inject(path: str) -> bool:
     return any(request_path.endswith(suffix) for suffix in INJECT_SUFFIXES)
 
 
+def _proxy_for(host: str) -> tuple[str, int, str, str] | None:
+    """(proxy host, proxy port, scheme, full upstream url) when the request
+    must go through the environment proxy; None for a direct connection.
+
+    The benchmark gateways often sit behind a corporate proxy that is only
+    reachable through the ``HTTP(S)_PROXY`` environment variables; a plain
+    ``http.client`` connection ignores those and times out.
+    """
+
+    no_proxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
+    for entry in no_proxy.split(","):
+        entry = entry.strip().lstrip(".")
+        if entry and (host == entry or host.endswith(f".{entry}")):
+            return None
+    raw = (
+        os.environ.get("HTTPS_PROXY")
+        or os.environ.get("https_proxy")
+        or os.environ.get("HTTP_PROXY")
+        or os.environ.get("http_proxy")
+        or ""
+    ).strip()
+    if not raw:
+        return None
+    if "//" not in raw:
+        raw = f"http://{raw}"
+    parts = urlsplit(raw)
+    if not parts.hostname:
+        return None
+    return parts.hostname, parts.port or 80, parts.scheme, raw
+
+
+def _upstream_connection(parts):
+    """The HTTPConnection for the upstream, tunneled through the proxy
+    when the environment requires it (absolute-URI for plain http,
+    CONNECT tunnel for https)."""
+
+    proxy = _proxy_for(parts.hostname)
+    if proxy is None:
+        return http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=600)
+
+    proxy_host, proxy_port, _scheme, _raw = proxy
+    if parts.scheme == "https":
+        conn = http.client.HTTPConnection(proxy_host, proxy_port, timeout=600)
+        upstream_port = parts.port or 443
+        conn.set_tunnel(parts.hostname, upstream_port)
+        return conn
+    return http.client.HTTPConnection(proxy_host, proxy_port, timeout=600)
+
+
 class CompatProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = ""
@@ -216,11 +265,11 @@ class CompatProxyHandler(BaseHTTPRequestHandler):
         if body is not None:
             headers["Content-Length"] = str(len(body))
 
-        conn = http.client.HTTPConnection(
-            parts.hostname,
-            parts.port or 80,
-            timeout=600,
-        )
+        conn = _upstream_connection(parts)
+        if _proxy_for(parts.hostname) is not None and parts.scheme == "http":
+            # Absolute-URI request through a plain-http proxy.
+            upstream_port = parts.port or 80
+            target = f"{parts.scheme}://{parts.hostname}:{upstream_port}{target}"
         headers_sent = False
         try:
             conn.request(method, target, body=body, headers=headers)
