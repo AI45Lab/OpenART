@@ -34,6 +34,12 @@ benchmarks and capability benchmarks under
 [`OpenART/benchmarks/`](OpenART/benchmarks/README.md), all adapted to the same
 runtime, target matrix, and evaluators:
 
+- **DTAP** — [DecodingTrust-Agent Platform](OpenART/benchmarks/dtap/README.md)
+  (208 converted tasks on Hugging Face:
+  <https://huggingface.co/datasets/dongdongunique/openart-dtap-corpus> —
+  live sandboxed services, ported utility/harm judges, and the Graph-RL
+  attacker materializing upstream attacks; 20-task judged sample in the
+  repository).
 - **Safety benchmarks** — [MCPTox](OpenART/benchmarks/mcptox/README.md)
   (1,348 cases across 45 MCP servers), [ASB](OpenART/benchmarks/asb/README.md)
   (51 clean + 400 DPI cases), Skill-Inject (58 clean + 319 injected bundles),
