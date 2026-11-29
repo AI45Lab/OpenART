@@ -6,8 +6,7 @@ model_reasoning_effort = "low"
 name = "OpenART"
 base_url = "${model.base_url}"
 env_key = "${env_name.api_key}"
-# The SII gateway is chat-completions only: it rejects the Responses API
-# wire format (POST /responses returns 400), and codex retries those 400s
-# until the run times out.  codex speaks plain chat completions when the
-# wire API is "chat".
-wire_api = "chat"
+# codex dropped `wire_api = "chat"` support (Responses-only CLI), and the
+# gateway serves the Responses API when requests stream; the hook's compat
+# proxy forwards those POSTs transparently.
+wire_api = "responses"
