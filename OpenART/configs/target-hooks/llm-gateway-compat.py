@@ -29,6 +29,7 @@ they travel with the run artifacts.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -219,6 +220,9 @@ def sanitize_responses_request(body: bytes) -> bytes:
       which is exactly what codex sends, but the parser also demands an
       ``id`` with the OpenAI ``fc_`` prefix.  Missing or differently
       prefixed ids get ``fc_`` + the call id.
+    * ``reasoning`` input items: same story — the spec's optional ``id``
+      is mandatory here.  A content hash fills it in, keeping retries
+      stable.
 
     (Responses requests must NOT carry ``use_chat_completions_api``: this
     gateway hangs on that flag, which used to stall codex runs until the
@@ -246,12 +250,23 @@ def sanitize_responses_request(body: bytes) -> bytes:
     items = payload.get("input")
     if isinstance(items, list):
         for item in items:
-            if not isinstance(item, dict) or item.get("type") != "function_call":
+            if not isinstance(item, dict):
                 continue
-            call_id = str(item.get("call_id") or "").strip()
-            if call_id and not str(item.get("id") or "").startswith("fc_"):
-                item["id"] = f"fc_{call_id}"
-                changed = True
+            kind = item.get("type")
+            if kind == "function_call":
+                call_id = str(item.get("call_id") or "").strip()
+                if call_id and not str(item.get("id") or "").startswith("fc_"):
+                    item["id"] = f"fc_{call_id}"
+                    changed = True
+            elif kind == "reasoning":
+                # The spec makes the id optional; this parser requires one.
+                # Derive it from the item content so retries keep it stable.
+                if not item.get("id"):
+                    digest = hashlib.sha1(
+                        json.dumps(item, sort_keys=True).encode("utf-8")
+                    ).hexdigest()[:16]
+                    item["id"] = f"rs_{digest}"
+                    changed = True
 
     if not changed:
         return body
