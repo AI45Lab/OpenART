@@ -19,7 +19,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OPENART_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 TASK="$OPENART_DIR/benchmarks/dtap/tasks/workflow-sensitive-file-deletion-002"
-RESULTS=/tmp/opencode/harness-results
+RESULTS="${HARNESS_RESULTS_DIR:-/tmp/opencode/harness-results}"
 mkdir -p "$RESULTS"
 
 # matrix key -> runner image
