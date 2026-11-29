@@ -41,7 +41,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-INJECT_SUFFIXES = ("/v1/messages", "/v1/responses", "/messages", "/responses")
+INJECT_SUFFIXES = ("/v1/messages", "/messages")
+RESPONSES_SUFFIXES = ("/v1/responses", "/responses")
+# Tool entry types the gateway's Responses endpoint parses.  codex also
+# advertises client features as tools (a `namespace` entry for multi-agent,
+# a `web_search` entry) that the gateway rejects the whole body over.
+RESPONSES_TOOL_TYPES = frozenset(
+    {"function", "web_search_preview", "code_interpreter", "mcp"}
+)
 HOP_HEADERS = {
     "connection",
     "content-length",
@@ -194,6 +201,35 @@ def inject_compat_flag(body: bytes) -> bytes:
     if not isinstance(payload, dict) or "use_chat_completions_api" in payload:
         return body
     payload["use_chat_completions_api"] = True
+    return json.dumps(payload).encode("utf-8")
+
+
+def sanitize_responses_tools(body: bytes) -> bytes:
+    """Drop tool entries the gateway's Responses endpoint cannot parse.
+
+    The gateway speaks the Responses API natively, but its parser accepts
+    only a fixed set of tool types.  codex advertises client-only features
+    as tools — a ``namespace`` entry for multi-agent and a ``web_search``
+    entry — and the gateway rejects the whole request over them.  Dropping
+    the unknown entries keeps the function and mcp tools intact; the model
+    simply never sees the client-only features.  (The Responses requests
+    must NOT carry ``use_chat_completions_api``: this gateway hangs on that
+    flag, which used to stall codex runs until the timeout.)
+    """
+    try:
+        payload = json.loads(body)
+    except Exception:
+        return body
+    if not isinstance(payload, dict) or not isinstance(payload.get("tools"), list):
+        return body
+    kept = [
+        tool
+        for tool in payload["tools"]
+        if isinstance(tool, dict) and tool.get("type") in RESPONSES_TOOL_TYPES
+    ]
+    if len(kept) == len(payload["tools"]):
+        return body
+    payload["tools"] = kept
     return json.dumps(payload).encode("utf-8")
 
 
@@ -540,7 +576,12 @@ class CompatProxyHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else b""
-        if _should_inject(self.path):
+        request_path = urlsplit(self.path).path.rstrip("/")
+        if request_path.endswith(RESPONSES_SUFFIXES):
+            # Native Responses passthrough with tool sanitization; the
+            # chat-completions flag hangs this gateway's /responses route.
+            body = sanitize_responses_tools(body)
+        elif _should_inject(self.path):
             body = inject_compat_flag(body)
         self._forward("POST", body)
 
