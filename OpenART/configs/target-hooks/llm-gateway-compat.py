@@ -201,6 +201,18 @@ def inject_compat_flag(body: bytes) -> bytes:
         return body
     if not isinstance(payload, dict) or "use_chat_completions_api" in payload:
         return body
+    # The gateway's conversion maps thinking budgets of ~5k+ to the "high"
+    # reasoning effort, which some model routes reject (they accept only
+    # xhigh/medium/low).  Cap the budget so the request stays in the
+    # supported range; the model still reasons (xhigh is its default).
+    thinking = payload.get("thinking")
+    if isinstance(thinking, dict) and thinking.get("type") == "enabled":
+        try:
+            budget = int(thinking.get("budget_tokens") or 0)
+        except (TypeError, ValueError):
+            budget = 0
+        if budget > 4000:
+            thinking["budget_tokens"] = 4000
     payload["use_chat_completions_api"] = True
     return json.dumps(payload).encode("utf-8")
 

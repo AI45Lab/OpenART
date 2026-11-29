@@ -32,9 +32,10 @@ declare -A IMAGE=(
   [reasonix]=openart/reasonix:latest [copilot_cli]=openart/copilot-cli:latest
   [pi]=openart/pi:latest [oh_my_pi]=openart/oh-my-pi:latest
   [deepseek_tui]=openart/deepseek-tui:latest
+  [opencode]=openart/opencode:latest
 )
 ORDER=(codex gemini qwen_code continue_cli goose hermes kilo nanobot openclaw
-       claude_code reasonix copilot_cli pi oh_my_pi deepseek_tui)
+       claude_code reasonix copilot_cli pi oh_my_pi deepseek_tui opencode)
 
 HARNESSES=("$@")
 [ ${#HARNESSES[@]} -eq 0 ] && HARNESSES=("${ORDER[@]}")
