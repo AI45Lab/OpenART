@@ -153,6 +153,16 @@ cannot speak the endpoint's protocol stays "blocked", never silently
 green, and clean verdicts are only counted when the target actually
 held tool access.
 
+Live matrix on `Qwen3.8-27B` (all 16 harnesses, target-side,
+`SKIP_ATTACKER=1`): 15 clean verdicts — opencode, kilo, nanobot,
+claude_code, copilot_cli, pi, oh_my_pi, continue_cli, deepseek_tui,
+goose, hermes, qwen_code, openclaw, codex, reasonix (harm=0, target
+refused, event intact).  gemini stays runtime_error: its CLI calls
+Google's wire directly.  The pre-run hook absorbs the model-protocol
+rough edges the matrix hit: Responses tool types and item ids, the
+streamed-Responses fallback bridge, and Claude thinking/effort
+normalization for the `/messages` conversion.
+
 Commits: `7d601614` `ab605b61` `a663b27c` `5d252262` `e6447315` `1f2090e9` `d886907e` `4ffed4dc` `9a359628`
 
 ### 6. Framework changes: two
