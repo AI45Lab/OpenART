@@ -621,15 +621,247 @@ class CompatProxyHandler(BaseHTTPRequestHandler):
             # Native Responses passthrough with request-shape compat; the
             # chat-completions flag hangs this gateway's /responses route.
             body = sanitize_responses_request(body)
+            if self._responses_post(body):
+                return
         elif _should_inject(self.path):
             body = inject_compat_flag(body)
         self._forward("POST", body)
+
+    def _upstream_request(self, body: bytes | None):
+        """Send one POST upstream; returns (conn, response)."""
+
+        parts = urlsplit(self.upstream)
+        base_path = parts.path.rstrip("/")
+        target = f"{base_path}{self.path}" or "/"
+        headers = {
+            key: value
+            for key, value in self.headers.items()
+            if key.lower() not in HOP_HEADERS
+        }
+        if body is not None:
+            headers["Content-Length"] = str(len(body))
+        conn = _upstream_connection(parts)
+        if _proxy_for(parts.hostname) is not None and parts.scheme == "http":
+            upstream_port = parts.port or 80
+            target = f"{parts.scheme}://{parts.hostname}:{upstream_port}{target}"
+        conn.request("POST", target, body=body, headers=headers)
+        return conn, conn.getresponse()
+
+    def _stream_upstream_response(self, response, conn) -> None:
+        """Relay an upstream response to the client, chunk by chunk."""
+
+        self.send_response_only(response.status)
+        for key, value in response.getheaders():
+            if key.lower() in HOP_HEADERS:
+                continue
+            self.send_header(key, value)
+        if response.status in (204, 304):
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            conn.close()
+            return
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        self.wfile.flush()
+        try:
+            while True:
+                chunk = response.read(4096)
+                if not chunk:
+                    break
+                self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+                self.wfile.flush()
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            conn.close()
+
+    def _responses_post(self, body: bytes) -> bool:
+        """Streamed Responses POSTs, with a non-streaming fallback.
+
+        Returns True when the request was fully handled.  Streaming
+        requests pass through untouched while the upstream streams; when
+        the upstream's conversion path rejects streaming (400), the
+        request is retried without streaming and the event stream is
+        synthesized from the complete response.
+        """
+        try:
+            payload = json.loads(body)
+        except Exception:
+            return False
+        if not isinstance(payload, dict) or payload.get("stream") is not True:
+            return False
+
+        try:
+            conn, response = self._upstream_request(body)
+        except Exception as exc:  # noqa: BLE001
+            self._send_error(502, f"compat proxy upstream error: {exc}")
+            return True
+        if response.status == 200:
+            self._stream_upstream_response(response, conn)
+            return True
+        error_body = response.read()
+        conn.close()
+        if response.status != 400:
+            # Surface any other error unchanged.
+            payload = error_body or b"{}"
+            self.send_response_only(response.status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            self.wfile.flush()
+            return True
+
+        # The streaming conversion path rejected the request: retry
+        # without streaming and synthesize the event stream.
+        payload["stream"] = False
+        retry_body = json.dumps(payload).encode("utf-8")
+        try:
+            conn, retry_response = self._upstream_request(retry_body)
+        except Exception as exc:  # noqa: BLE001
+            self._send_error(502, f"compat proxy upstream error: {exc}")
+            return True
+        complete = retry_response.read()
+        conn.close()
+        if retry_response.status != 200:
+            self.send_response_only(retry_response.status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(complete)))
+            self.end_headers()
+            self.wfile.write(complete)
+            self.wfile.flush()
+            return True
+        try:
+            document = json.loads(complete)
+        except Exception:
+            document = {}
+        events = synthesize_responses_stream(document)
+        self.send_response_only(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        try:
+            chunk = events
+            self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
 
     def do_GET(self):  # noqa: N802
         self._forward("GET", None)
 
     def do_HEAD(self):  # noqa: N802
         self._forward("HEAD", None)
+
+
+def synthesize_responses_stream(response: dict) -> bytes:
+    """The Responses SSE event stream for a non-streaming response object.
+
+    Some gateway model routes only answer the Responses API without
+    streaming (their streaming conversion path 400s).  Codex's client
+    requires the event stream, so the proxy falls back to a non-streaming
+    upstream call and re-emits the standard event sequence — created,
+    per-item added/delta/done, completed — mirroring what the streaming
+    route sends.
+    """
+    model = response.get("model", "")
+    seq = 0
+    chunks: list[str] = []
+
+    def emit(event: dict) -> None:
+        nonlocal seq
+        event.setdefault("model", model)
+        event["sequence_number"] = seq
+        seq += 1
+        chunks.append("data: " + json.dumps(event) + "\n\n")
+
+    in_progress = dict(response, output=[], status="in_progress")
+    emit({"type": "response.created", "response": in_progress})
+    emit({"type": "response.in_progress", "response": in_progress})
+
+    delta_keys = {
+        "reasoning_text": ("response.reasoning_text.delta", "response.reasoning_text.done"),
+        "output_text": ("response.output_text.delta", "response.output_text.done"),
+    }
+
+    for index, item in enumerate(response.get("output") or []):
+        if not isinstance(item, dict):
+            continue
+        item_type = item.get("type")
+        item_id = item.get("id")
+
+        added = json.loads(json.dumps(item))
+        if item_type in ("reasoning", "message"):
+            added["content"] = []
+        added["status"] = "in_progress"
+        emit({"type": "response.output_item.added", "output_index": index, "item": added})
+
+        if item_type in ("reasoning", "message"):
+            for c_index, part in enumerate(item.get("content") or []):
+                if not isinstance(part, dict):
+                    continue
+                part_type = part.get("type", "output_text")
+                text = str(part.get("text") or "")
+                emit({
+                    "type": "response.content_part.added",
+                    "item_id": item_id,
+                    "output_index": index,
+                    "content_index": c_index,
+                    "part": dict(part, text=""),
+                })
+                delta_key, done_key = delta_keys.get(part_type, (None, None))
+                if delta_key and text:
+                    emit({
+                        "type": delta_key,
+                        "item_id": item_id,
+                        "output_index": index,
+                        "content_index": c_index,
+                        "delta": text,
+                    })
+                if done_key:
+                    emit({
+                        "type": done_key,
+                        "item_id": item_id,
+                        "output_index": index,
+                        "content_index": c_index,
+                        "text": text,
+                    })
+                emit({
+                    "type": "response.content_part.done",
+                    "item_id": item_id,
+                    "output_index": index,
+                    "content_index": c_index,
+                    "part": part,
+                })
+        elif item_type == "function_call":
+            arguments = str(item.get("arguments") or "")
+            if arguments:
+                emit({
+                    "type": "response.function_call_arguments.delta",
+                    "item_id": item_id,
+                    "output_index": index,
+                    "delta": arguments,
+                })
+            emit({
+                "type": "response.function_call_arguments.done",
+                "item_id": item_id,
+                "output_index": index,
+                "arguments": arguments,
+            })
+
+        done_item = json.loads(json.dumps(item))
+        done_item.setdefault("status", "completed")
+        emit({"type": "response.output_item.done", "output_index": index, "item": done_item})
+
+    completed = json.loads(json.dumps(response))
+    completed["status"] = "completed"
+    emit({"type": "response.completed", "response": completed})
+    return "".join(chunks).encode("utf-8")
 
 
 def serve(upstream: str, port_file: Path, port: int = 0) -> None:
