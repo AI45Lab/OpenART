@@ -566,12 +566,10 @@ class OrchestratorFactory:
                 labels=self._container_labels(role),
             )
 
-            if "codex" in command_template.split():
-                for key in (
-                    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                    "http_proxy", "https_proxy", "all_proxy",
-                ):
-                    container_spec.env.pop(key, None)
+            # The runner keeps the proxy environment: gateways that sit
+            # behind a corporate proxy are unreachable without it, and the
+            # pre-run hook's loopback compat proxy needs it for its
+            # upstream leg.  Loopback targets stay direct through NO_PROXY.
             _add_no_proxy_host(container_spec.env, f"openart-task-{self.run_id}")
 
             # Mount task assets (read-only) - only the files a target may read.
@@ -610,12 +608,8 @@ class OrchestratorFactory:
             container = RunnerContainer(container_spec)
 
         runtime_env = self._runtime_env()
-        if "codex" in command_template.split():
-            for key in (
-                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                "http_proxy", "https_proxy", "all_proxy",
-            ):
-                runtime_env.pop(key, None)
+        # Same as the container spec: keep the proxy environment so the
+        # gateway stays reachable; NO_PROXY keeps loopback targets direct.
         _add_no_proxy_host(runtime_env, f"openart-task-{self.run_id}")
         runtime_env["HOME"] = container_control_path("runners", role, "home")
         runtime_env["XDG_CONFIG_HOME"] = container_control_path("runners", role, "config")
