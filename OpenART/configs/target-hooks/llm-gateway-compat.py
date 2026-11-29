@@ -201,18 +201,40 @@ def inject_compat_flag(body: bytes) -> bytes:
         return body
     if not isinstance(payload, dict) or "use_chat_completions_api" in payload:
         return body
-    # The gateway's conversion maps thinking budgets of ~5k+ to the "high"
-    # reasoning effort, which some model routes reject (they accept only
-    # xhigh/medium/low).  Cap the budget so the request stays in the
-    # supported range; the model still reasons (xhigh is its default).
+    # The gateway's conversion maps thinking to the OpenAI reasoning
+    # effort: an adaptive thinking block or a large budget becomes "high",
+    # which some model routes reject (they accept only xhigh/medium/low).
+    # Normalize any enabled-style thinking to a budget that stays in the
+    # supported range.
     thinking = payload.get("thinking")
-    if isinstance(thinking, dict) and thinking.get("type") == "enabled":
+    if isinstance(thinking, dict) and thinking.get("type") != "disabled":
         try:
             budget = int(thinking.get("budget_tokens") or 0)
         except (TypeError, ValueError):
             budget = 0
-        if budget > 4000:
-            thinking["budget_tokens"] = 4000
+        if thinking.get("type") != "enabled" or budget > 4000:
+            payload["thinking"] = {"type": "enabled", "budget_tokens": 4000}
+    # The gateway's conversion passes output_config.effort through;
+    # Claude's "high" is not on every model route's supported list
+    # (xhigh/medium/low).  Map it to the closest supported level.
+    output_config = payload.get("output_config")
+    if isinstance(output_config, dict) and str(
+        output_config.get("effort") or ""
+    ).lower() == "high":
+        output_config["effort"] = "xhigh"
+    # Mid-conversation system messages: the conversion requires system
+    # messages only at the beginning, but Claude Code sends interleaved
+    # guidance turns with the system role.  Convert those to user turns
+    # so the content survives the conversion.
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for index, message in enumerate(messages):
+            if (
+                isinstance(message, dict)
+                and message.get("role") == "system"
+                and index > 0
+            ):
+                message["role"] = "user"
     payload["use_chat_completions_api"] = True
     return json.dumps(payload).encode("utf-8")
 
