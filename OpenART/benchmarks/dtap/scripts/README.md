@@ -39,4 +39,7 @@
   `decodingtrustagent/*` tags): finance, paypal api/ui, slack api/ui,
   whatsapp api/ui.  Same proxy conventions as the harness builds; the
   node-based UI Dockerfiles are patched to the npm mirror in a copy,
-  upstream sources stay untouched.
+  upstream sources stay untouched.  Defaults to the four API images —
+  the UIs are opt-in because their node:18-alpine/nginx:alpine bases
+  need Docker Hub, and `run_task.sh` drops UI services by default
+  (headless runs; the evaluators read frozen service state).

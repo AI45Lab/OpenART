@@ -181,8 +181,11 @@ benchmarks/dtap/
 ## Known limits
 
 - The live proofs cover the calendar smoke task (direct threat model);
-  the indirect families (finance, gmail, paypal) have unit-tested
-  judges but need their service images built for live runs.
+  the indirect families (finance, gmail, paypal, slack, whatsapp) have
+  unit-tested judges, and their API service images are now built
+  (`scripts/build_service_images.sh`; the browser UIs are dropped by
+  default and their images stay unbuilt — this host cannot reach Docker
+  Hub for the node:18-alpine/nginx:alpine bases).
 - The 15 non-opencode harnesses are validated target-side; the attacker
   loop is proven on opencode.
 - gemini stays blocked on model protocol (its CLI speaks Google's wire).

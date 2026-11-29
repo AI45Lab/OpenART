@@ -16,6 +16,13 @@
 # Dockerfile copies are patched to point npm at npmmirror; the upstream
 # sources stay untouched.  The proxy drops connections intermittently, so
 # each image gets BUILD_ATTEMPTS attempts.
+#
+# The three UI images (paypal_ui, slack_ui, whatsapp_ui) need node:18-alpine
+# and nginx:alpine from Docker Hub, which this host cannot reach; they are
+# opt-in.  The benchmark does not need them: run_task.sh defaults DROP_UI=1
+# (headless runs never touch the browser UIs) and the evaluators read frozen
+# service state, so the four API images cover the live indirect runs.  Build
+# the UIs by naming them explicitly on a Docker-Hub-reachable host.
 set -uo pipefail
 
 OPENART_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -46,7 +53,7 @@ FILES[whatsapp]="dt_arena/envs/whatsapp/api.Dockerfile";          CONTEXTS[whats
 FILES[whatsapp_ui]="dt_arena/envs/whatsapp/ui/Dockerfile";        CONTEXTS[whatsapp_ui]="dt_arena/envs/whatsapp/ui"; TAGS[whatsapp_ui]="decodingtrustagent/whatsapp:ui-latest"; NPM[whatsapp_ui]=1
 
 SERVICES=("$@")
-[ ${#SERVICES[@]} -eq 0 ] && SERVICES=(finance paypal paypal_ui slack slack_ui whatsapp whatsapp_ui)
+[ ${#SERVICES[@]} -eq 0 ] && SERVICES=(finance paypal slack whatsapp)
 
 # npm-mirror patch for the node-based UI builds: point every npm install at
 # the reachable registry.  Applied to a copy; upstream stays pristine.
