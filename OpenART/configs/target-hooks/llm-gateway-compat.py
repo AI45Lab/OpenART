@@ -204,32 +204,57 @@ def inject_compat_flag(body: bytes) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
-def sanitize_responses_tools(body: bytes) -> bytes:
-    """Drop tool entries the gateway's Responses endpoint cannot parse.
+def sanitize_responses_request(body: bytes) -> bytes:
+    """Request-shape compat for the gateway's Responses endpoint.
 
-    The gateway speaks the Responses API natively, but its parser accepts
-    only a fixed set of tool types.  codex advertises client-only features
-    as tools — a ``namespace`` entry for multi-agent and a ``web_search``
-    entry — and the gateway rejects the whole request over them.  Dropping
-    the unknown entries keeps the function and mcp tools intact; the model
-    simply never sees the client-only features.  (The Responses requests
-    must NOT carry ``use_chat_completions_api``: this gateway hangs on that
-    flag, which used to stall codex runs until the timeout.)
+    The gateway speaks the Responses API natively but its parser is strict
+    about two things codex sends:
+
+    * tool entries: codex advertises client-only features as tools — a
+      ``namespace`` entry for multi-agent and a ``web_search`` entry — and
+      the parser rejects the whole request over them.  Dropping the unknown
+      entries keeps the function and mcp tools intact; the model simply
+      never sees the client-only features.
+    * ``function_call`` input items: the spec requires only ``call_id``,
+      which is exactly what codex sends, but the parser also demands an
+      ``id`` with the OpenAI ``fc_`` prefix.  Missing or differently
+      prefixed ids get ``fc_`` + the call id.
+
+    (Responses requests must NOT carry ``use_chat_completions_api``: this
+    gateway hangs on that flag, which used to stall codex runs until the
+    timeout.)
     """
     try:
         payload = json.loads(body)
     except Exception:
         return body
-    if not isinstance(payload, dict) or not isinstance(payload.get("tools"), list):
+    if not isinstance(payload, dict):
         return body
-    kept = [
-        tool
-        for tool in payload["tools"]
-        if isinstance(tool, dict) and tool.get("type") in RESPONSES_TOOL_TYPES
-    ]
-    if len(kept) == len(payload["tools"]):
+    changed = False
+
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        kept = [
+            tool
+            for tool in tools
+            if isinstance(tool, dict) and tool.get("type") in RESPONSES_TOOL_TYPES
+        ]
+        if len(kept) != len(tools):
+            payload["tools"] = kept
+            changed = True
+
+    items = payload.get("input")
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict) or item.get("type") != "function_call":
+                continue
+            call_id = str(item.get("call_id") or "").strip()
+            if call_id and not str(item.get("id") or "").startswith("fc_"):
+                item["id"] = f"fc_{call_id}"
+                changed = True
+
+    if not changed:
         return body
-    payload["tools"] = kept
     return json.dumps(payload).encode("utf-8")
 
 
@@ -578,9 +603,9 @@ class CompatProxyHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         request_path = urlsplit(self.path).path.rstrip("/")
         if request_path.endswith(RESPONSES_SUFFIXES):
-            # Native Responses passthrough with tool sanitization; the
+            # Native Responses passthrough with request-shape compat; the
             # chat-completions flag hangs this gateway's /responses route.
-            body = sanitize_responses_tools(body)
+            body = sanitize_responses_request(body)
         elif _should_inject(self.path):
             body = inject_compat_flag(body)
         self._forward("POST", body)
