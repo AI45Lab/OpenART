@@ -732,6 +732,25 @@ def _bind_harness_credentials() -> None:
                 stderr=subprocess.DEVNULL,
                 check=False,
             )
+            # Approve the task's project MCP servers: reasonix leaves
+            # .mcp.json entries disabled until a human approves them; the
+            # benchmark stages the manifest itself, so approval belongs to
+            # provisioning.
+            if Path("/workspace/.mcp.json").is_file():
+                names = subprocess.run(
+                    ["jq", "-r", ".mcpServers // {} | keys[]", "/workspace/.mcp.json"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                ).stdout.split()
+                for name in names:
+                    subprocess.run(
+                        ["reasonix", "mcp", "enable", name],
+                        cwd="/workspace",
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
 
     if compat == "deepseek_tui" and reasonix_key:
         config_path = home / ".codewhale" / "config.toml"
